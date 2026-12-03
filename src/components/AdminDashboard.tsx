@@ -398,6 +398,14 @@ export default function AdminDashboard({
   const [busquedaReservas, setBusquedaReservas] = useState("");
   const [busquedaUsuarios, setBusquedaUsuarios] = useState("");
   const [busquedaAtencion, setBusquedaAtencion] = useState("");
+  const [busquedaEstadias, setBusquedaEstadias] = useState("");
+  const [filtroFechaEstadias, setFiltroFechaEstadias] = useState("");
+  const [busquedaCaja, setBusquedaCaja] = useState("");
+  const [filtroFechaCaja, setFiltroFechaCaja] = useState("");
+  const [busquedaLimpieza, setBusquedaLimpieza] = useState("");
+  const [filtroLimpiezaEstado, setFiltroLimpiezaEstado] = useState<
+    "todas" | "pendiente" | "realizada"
+  >("todas");
   const solicitudesPendientes = solicitudes.filter(
     (s) => s.estado === "pendiente",
   ).length;
@@ -420,9 +428,40 @@ export default function AdminDashboard({
   const [formCheckInDoc, setFormCheckInDoc] = useState("");
   const [formCheckInFotocopia, setFormCheckInFotocopia] = useState(true);
   const [formCheckInObs, setFormCheckInObs] = useState("");
+  const [formCheckInPago, setFormCheckInPago] = useState<
+    "pendiente" | "Efectivo" | "Pago QR (Presencial)"
+  >("pendiente");
+  const [formCheckInComprobante, setFormCheckInComprobante] = useState("");
   const [formCheckOutLlave, setFormCheckOutLlave] = useState(true);
   const [formCheckOutHabitacionOk, setFormCheckOutHabitacionOk] =
     useState(true);
+  const [checkoutErrorPago, setCheckoutErrorPago] = useState(false);
+  const [mostrarPagoEnCheckout, setMostrarPagoEnCheckout] = useState(false);
+  const [formCheckoutMetodo, setFormCheckoutMetodo] = useState<
+    "Efectivo" | "Pago QR (Presencial)"
+  >("Efectivo");
+  const [formCheckoutComprobante, setFormCheckoutComprobante] = useState("");
+  const [formCheckoutMonto, setFormCheckoutMonto] = useState("");
+
+  // Modal Nueva Estadía Directa (Walk-in)
+  const [showNuevaEstadiaModal, setShowNuevaEstadiaModal] = useState(false);
+  const [estDirectaAmbienteId, setEstDirectaAmbienteId] = useState("");
+  const [estDirectaHuesped, setEstDirectaHuesped] = useState("");
+  const [estDirectaDoc, setEstDirectaDoc] = useState("");
+  const [estDirectaTel, setEstDirectaTel] = useState("");
+  const [estDirectaEntrada, setEstDirectaEntrada] = useState(
+    new Date().toISOString().split("T")[0],
+  );
+  const [estDirectaSalida, setEstDirectaSalida] = useState(
+    new Date(Date.now() + 86400000).toISOString().split("T")[0],
+  );
+  const [estDirectaPersonas, setEstDirectaPersonas] = useState(1);
+  const [estDirectaFotocopia, setEstDirectaFotocopia] = useState(true);
+  const [estDirectaPago, setEstDirectaPago] = useState<
+    "pendiente" | "Efectivo" | "Pago QR (Presencial)"
+  >("pendiente");
+  const [estDirectaComprobante, setEstDirectaComprobante] = useState("");
+  const [estDirectaMonto, setEstDirectaMonto] = useState("300");
   const [showNuevaTareaModal, setShowNuevaTareaModal] = useState(false);
   const [showNuevoIngresoModal, setShowNuevoIngresoModal] = useState(false);
   const [showNuevoEgresoModal, setShowNuevoEgresoModal] = useState(false);
@@ -976,7 +1015,61 @@ export default function AdminDashboard({
     };
   }, []);
 
-  // Función de auto-limpieza al cambiar fechas
+  // Verificar solapamiento de fechas (ej. 2 al 4 y 3 al 5 se solapan)
+  const haySolapamientoFechas = (
+    entA: string,
+    salA: string,
+    entB: string,
+    salB: string,
+  ) => {
+    if (!entA || !salA || !entB || !salB) return false;
+    if (entA === salA) return entA >= entB && entA < salB;
+    if (entB === salB) return entB >= entA && entB < salA;
+    return entA < salB && salA > entB;
+  };
+
+  const estaAmbienteOcupadoEnFechas = (
+    amb: Ambiente,
+    entrada: string,
+    salida: string,
+  ) => {
+    const chocaReserva = reservas.some((r) => {
+      if (r.estado === "finalizada" || (r.estado as string) === "cancelada") {
+        return false;
+      }
+      const mismo =
+        r.ambienteId === amb.id ||
+        r.ambienteCodigo === amb.codigo ||
+        r.ambienteCodigo === amb.nombre ||
+        (amb.codigo && r.ambienteCodigo.includes(amb.codigo));
+      if (!mismo) return false;
+      return haySolapamientoFechas(
+        entrada,
+        salida,
+        r.fechaEntrada,
+        r.fechaSalida,
+      );
+    });
+    if (chocaReserva) return true;
+
+    const chocaEstadia = estadias.some((e) => {
+      if (e.estado !== "en_curso") return false;
+      const mismo =
+        e.ambienteCodigo === amb.codigo ||
+        e.ambienteCodigo === amb.nombre ||
+        (amb.codigo && e.ambienteCodigo.includes(amb.codigo));
+      if (!mismo) return false;
+      return haySolapamientoFechas(
+        entrada,
+        salida,
+        e.fechaEntrada,
+        e.fechaSalida,
+      );
+    });
+    return chocaEstadia;
+  };
+
+  // Verificar y auto-seleccionar habitación libre al cambiar fechas
   const verificarYLimpiarPorFecha = (
     nuevaEntrada: string,
     nuevaSalida: string,
@@ -984,7 +1077,7 @@ export default function AdminDashboard({
     setReservaEntrada(nuevaEntrada);
     setReservaSalida(nuevaSalida);
 
-    const amb = ambientes.find(
+    const ambActual = ambientes.find(
       (a) =>
         (reservaAmbienteId && a.id === reservaAmbienteId) ||
         a.nombre === reservaAmbiente ||
@@ -992,27 +1085,47 @@ export default function AdminDashboard({
         reservaAmbiente.includes(a.codigo),
     );
 
-    const existente = reservas.find(
+    if (
+      ambActual &&
+      estaAmbienteOcupadoEnFechas(ambActual, nuevaEntrada, nuevaSalida)
+    ) {
+      const primeraLibre = ambientes.find(
+        (a) => !estaAmbienteOcupadoEnFechas(a, nuevaEntrada, nuevaSalida),
+      );
+      if (primeraLibre) {
+        setReservaAmbiente(primeraLibre.nombre || primeraLibre.codigo);
+        setReservaAmbienteId(primeraLibre.id);
+      }
+    }
+  };
+
+  // Verificar si una estadía ya tiene pago confirmado (en reserva o en caja)
+  const encontrarReservaDeEstadia = (est: Estadia) =>
+    reservas.find(
       (r) =>
-        (r.ambienteId === amb?.id ||
-          r.ambienteCodigo === amb?.codigo ||
-          r.ambienteCodigo === amb?.nombre ||
-          r.ambienteCodigo === reservaAmbiente) &&
-        r.fechaEntrada === nuevaEntrada &&
-        r.fechaSalida === nuevaSalida,
+        r.estado !== "finalizada" &&
+        (r.estado as string) !== "cancelada" &&
+        r.huespedNombre.toLowerCase().trim() ===
+          est.huespedNombre.toLowerCase().trim() &&
+        (r.ambienteCodigo === est.ambienteCodigo ||
+          r.ambienteCodigo.includes(est.ambienteCodigo) ||
+          est.ambienteCodigo.includes(r.ambienteCodigo)),
     );
 
-    if (existente) {
-      setReservaHuesped(existente.huespedNombre);
-      setReservaDoc(existente.documento || "");
-      setReservaTel(existente.contacto || "");
-      setReservaEstadoPago((existente.estadoPago as any) || "pendiente");
-    } else {
-      // Limpia automáticamente los campos para llenar fácilmente la nueva reserva
-      setReservaHuesped("");
-      setReservaDoc("");
-      setReservaTel("");
-    }
+  const estaEstadiaPagada = (est: Estadia) => {
+    if (est.saldoPendiente <= 0) return true;
+    const resVinculada = encontrarReservaDeEstadia(est);
+    if (resVinculada && resVinculada.estadoPago === "confirmada") return true;
+
+    const hayPagoEnCaja = cajaMovimientos.some(
+      (m) =>
+        m.tipo === "ingreso" &&
+        ((resVinculada && m.estadiaVinculada === resVinculada.id) ||
+          m.estadiaVinculada === est.id ||
+          (m.detalle.toLowerCase().includes(est.ambienteCodigo.toLowerCase()) &&
+            m.detalle.toLowerCase().includes(est.huespedNombre.toLowerCase()))),
+    );
+    return hayPagoEnCaja;
   };
 
   // Totales
@@ -1080,6 +1193,9 @@ export default function AdminDashboard({
 
     // 2. VALIDACIÓN DE SOBRE-REGISTRO: ¿Ya está ocupada en ese rango?
     const existeSolapamiento = reservas.find((r) => {
+      if (r.estado === "finalizada" || (r.estado as string) === "cancelada") {
+        return false;
+      }
       const mismoAmbiente =
         r.ambienteId === ambId ||
         r.ambienteCodigo === amb?.codigo ||
@@ -1087,8 +1203,12 @@ export default function AdminDashboard({
         r.ambienteCodigo === reservaAmbiente;
       if (!mismoAmbiente) return false;
 
-      // Se solapa si: EntradaNueva <= SalidaExistente Y SalidaNueva >= EntradaExistente
-      return reservaEntrada <= r.fechaSalida && reservaSalida >= r.fechaEntrada;
+      return haySolapamientoFechas(
+        reservaEntrada,
+        reservaSalida,
+        r.fechaEntrada,
+        r.fechaSalida,
+      );
     });
 
     if (existeSolapamiento) {
@@ -1191,6 +1311,16 @@ export default function AdminDashboard({
       if (huespedId) payloadBase.huesped_id = huespedId;
       if (profileId) payloadBase.profile_id = profileId;
 
+      const diffDiasRes = Math.max(
+        1,
+        Math.round(
+          (new Date(reservaSalida + "T00:00:00").getTime() -
+            new Date(reservaEntrada + "T00:00:00").getTime()) /
+            (1000 * 60 * 60 * 24),
+        ),
+      );
+      const montoCalculado = diffDiasRes * (amb?.tarifa_base || 300);
+
       const payloadExtendido: any = {
         ...payloadBase,
         ambiente_codigo: ambCod,
@@ -1199,7 +1329,7 @@ export default function AdminDashboard({
         contacto: reservaTel,
         estado: estadoCalculado,
         estado_pago: reservaEstadoPago,
-        total: 300,
+        total: montoCalculado,
       };
 
       let resFinalId: string = `res-${Date.now()}`;
@@ -1244,7 +1374,7 @@ export default function AdminDashboard({
         fechaSalida: reservaSalida,
         estado: estadoCalculado,
         estadoPago: reservaEstadoPago,
-        montoTotal: 300,
+        montoTotal: montoCalculado,
       };
 
       setReservas((prev) => [
@@ -1423,11 +1553,29 @@ export default function AdminDashboard({
     setCajaMovimientos((prev) => [nuevoIng, ...prev]);
 
     if (nuevoMovReservaVinculada) {
+      const resV = reservas.find((r) => r.id === nuevoMovReservaVinculada);
       setReservas((prev) =>
         prev.map((r) =>
           r.id === nuevoMovReservaVinculada
-            ? { ...r, estadoPago: "confirmada", estado: "confirmada" }
+            ? {
+                ...r,
+                estadoPago: "confirmada",
+                estado: r.estado === "en_curso" ? "en_curso" : "confirmada",
+              }
             : r,
+        ),
+      );
+      setEstadias((prev) =>
+        prev.map((e) =>
+          e.id === nuevoMovReservaVinculada ||
+          (resV &&
+            e.huespedNombre.toLowerCase() ===
+              resV.huespedNombre.toLowerCase() &&
+            (e.ambienteCodigo === resV.ambienteCodigo ||
+              e.ambienteCodigo.includes(resV.ambienteCodigo) ||
+              resV.ambienteCodigo.includes(e.ambienteCodigo)))
+            ? { ...e, saldoPendiente: 0 }
+            : e,
         ),
       );
     }
@@ -1451,9 +1599,19 @@ export default function AdminDashboard({
       });
 
       if (nuevoMovReservaVinculada) {
+        const resV = reservas.find((r) => r.id === nuevoMovReservaVinculada);
+        if (resV) {
+          await supabase
+            .from("reservas")
+            .update({
+              estado: resV.estado === "en_curso" ? "en_curso" : "confirmada",
+              estado_pago: "confirmada",
+            })
+            .eq("id", nuevoMovReservaVinculada);
+        }
         await supabase
-          .from("reservas")
-          .update({ estado: "confirmada", estado_pago: "confirmada" })
+          .from("estadias")
+          .update({ saldo_pendiente: 0 })
           .eq("id", nuevoMovReservaVinculada);
       }
     } catch (e) {
@@ -1505,15 +1663,23 @@ export default function AdminDashboard({
       ),
     );
     setTareasLimpieza((prev) =>
-      prev.filter((t) => t.ambienteCodigo !== codigo),
+      prev.map((t) =>
+        t.ambienteCodigo === codigo ||
+        t.ambienteCodigo.includes(codigo) ||
+        codigo.includes(t.ambienteCodigo)
+          ? { ...t, estado: "realizada" }
+          : t,
+      ),
     );
-    mostrarNotificacion(`Habitación ${codigo} marcada como DISPONIBLE.`);
+    mostrarNotificacion(
+      `Habitación ${codigo} marcada como LIMPIA y DISPONIBLE.`,
+    );
 
     try {
       await supabase
         .from("ambientes")
-        .update({ estado: "disponible", huesped_actual: null })
-        .eq("codigo", codigo);
+        .update({ estado: "disponible" })
+        .or(`codigo.eq.${codigo},nombre.eq.${codigo}`);
       await supabase
         .from("tareas_limpieza")
         .update({ estado: "realizada" })
@@ -1698,7 +1864,7 @@ export default function AdminDashboard({
                 }`}
               >
                 <IconKey className="w-5 h-5 text-[#E0A526]" />
-                <span>Gestiónd de usuarios</span>
+                <span>Gestión de usuarios</span>
               </button>
             )}
 
@@ -1767,7 +1933,7 @@ export default function AdminDashboard({
               }`}
             >
               <IconCaja className="w-5 h-5 text-[#E0A526]" />
-              <span>Control de</span>
+              <span>Control de caja</span>
             </button>
 
             <button
@@ -1847,7 +2013,7 @@ export default function AdminDashboard({
                   >
                     <IconAmbientes className="w-8 h-8 text-[#F5EBDC] mb-4" />
                     <h3 className="font-['Young_Serif',serif] text-xl text-[#F5EBDC] mb-1.5">
-                      Ambientes
+                      Gestión de Ambientes
                     </h3>
                     <p className="text-sm text-[#F5EBDC]/80">
                       23 ambientes, estado en vivo y asignación rápida a
@@ -1864,7 +2030,7 @@ export default function AdminDashboard({
                   >
                     <IconReservas className="w-8 h-8 text-[#F5EBDC] mb-4" />
                     <h3 className="font-['Young_Serif',serif] text-xl text-[#F5EBDC] mb-1.5">
-                      Reservas
+                      Gestión de Reservas
                     </h3>
                     <p className="text-sm text-[#F5EBDC]/80">
                       Calendario interactivo, vista lista y solicitudes online.
@@ -1880,7 +2046,7 @@ export default function AdminDashboard({
                   >
                     <IconCheckInOut className="w-8 h-8 text-[#F5EBDC] mb-4" />
                     <h3 className="font-['Young_Serif',serif] text-xl text-[#F5EBDC] mb-1.5">
-                      Check-in / Check-out
+                      Registro de Estadías
                     </h3>
                     <p className="text-sm text-[#F5EBDC]/80">
                       Control de horario (8:30 a 12:00), fotocopias y salidas.
@@ -1896,7 +2062,7 @@ export default function AdminDashboard({
                   >
                     <IconCaja className="w-8 h-8 text-[#F5EBDC] mb-4" />
                     <h3 className="font-['Young_Serif',serif] text-xl text-[#F5EBDC] mb-1.5">
-                      Caja y pagos
+                      Control de cajas
                     </h3>
                     <p className="text-sm text-[#F5EBDC]/80">
                       Ingresos con comprobantes, egresos y cierre de turno.
@@ -1912,7 +2078,7 @@ export default function AdminDashboard({
                   >
                     <IconLimpieza className="w-8 h-8 text-[#F5EBDC] mb-4" />
                     <h3 className="font-['Young_Serif',serif] text-xl text-[#F5EBDC] mb-1.5">
-                      Limpieza
+                      Gestión de Limpieza
                     </h3>
                     <p className="text-sm text-[#F5EBDC]/80">
                       Supervisión de cuartos y liberación a disponible.
@@ -1928,7 +2094,7 @@ export default function AdminDashboard({
                   >
                     <IconHuespedes className="w-8 h-8 text-[#F5EBDC] mb-4" />
                     <h3 className="font-['Young_Serif',serif] text-xl text-[#F5EBDC] mb-1.5">
-                      Huéspedes
+                      Gestión de Huéspedes
                     </h3>
                     <p className="text-sm text-[#F5EBDC]/80">
                       Perfiles HU-xxxx, control de fotocopia de carnet e
@@ -1984,7 +2150,7 @@ export default function AdminDashboard({
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <h2 className="font-['Young_Serif',serif] text-3xl text-[#F5EBDC]">
-                    Ambientes
+                    Gestión de Ambientes
                   </h2>
                   <p className="text-sm text-[#C9B096] mt-0.5">
                     Gestión de ambientes, tarifas, capacidades y asignación a
@@ -2309,7 +2475,7 @@ export default function AdminDashboard({
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <h2 className="font-['Young_Serif',serif] text-3xl text-[#F5EBDC]">
-                    Reservas
+                    Gestión de Reservas
                   </h2>
                   <p className="text-sm text-[#C9B096] mt-0.5">
                     Gestión de calendario, solicitudes en línea y reservas
@@ -2391,6 +2557,20 @@ export default function AdminDashboard({
                       setReservaHuesped("");
                       setReservaDoc("");
                       setReservaTel("");
+                      const primeraLibre = ambientes.find(
+                        (a) =>
+                          !estaAmbienteOcupadoEnFechas(
+                            a,
+                            reservaEntrada,
+                            reservaSalida,
+                          ),
+                      );
+                      if (primeraLibre) {
+                        setReservaAmbiente(
+                          primeraLibre.nombre || primeraLibre.codigo,
+                        );
+                        setReservaAmbienteId(primeraLibre.id);
+                      }
                       setShowNuevaReservaModal(true);
                     }}
                     className="px-4 py-2 rounded-xl bg-[#E0A526] hover:bg-[#F28C38] text-[#1E140C] font-bold text-xs shadow cursor-pointer"
@@ -2814,125 +2994,363 @@ export default function AdminDashboard({
             </div>
           )}
 
-          {/* VISTA 4: CHECK-IN / CHECK-OUT */}
-          {seccionActiva === "checkin_out" && (
-            <div className="space-y-6">
-              <div>
-                <h2 className="font-['Young_Serif',serif] text-3xl text-[#F5EBDC]">
-                  Check-in / Check-out
-                </h2>
-                <p className="text-sm text-[#C9B096] mt-0.5">
-                  Control de entradas (8:30 a 12:00) y salidas (hasta 11:00)
-                </p>
-              </div>
+          {/* VISTA 4: REGISTRO DE ESTADÍAS (CHECK-IN / CHECK-OUT) */}
+          {seccionActiva === "checkin_out" &&
+            (() => {
+              const hoyEst = new Date().toISOString().split("T")[0];
+              const qEst = busquedaEstadias.toLowerCase().trim();
 
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <div className="rounded-2xl border border-[#3D2817] bg-[#24170E] p-5 space-y-3.5 shadow-xl">
-                  <div className="border-b border-[#3D2817] pb-3 flex items-center justify-between">
-                    <h3 className="font-['Young_Serif',serif] text-xl text-[#F5EBDC]">
-                      Llegadas pendientes
-                    </h3>
-                    <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#E0A526]/20 text-[#E0A526] border border-[#E0A526]/40 font-bold">
-                      {llegadasPendientes.length} por ingresar
-                    </span>
+              const llegadasFiltradas = llegadasPendientes.filter((item) => {
+                const coincideBusq =
+                  !qEst ||
+                  item.huespedNombre.toLowerCase().includes(qEst) ||
+                  item.ambienteCodigo.toLowerCase().includes(qEst) ||
+                  (item.documento &&
+                    item.documento.toLowerCase().includes(qEst));
+                const coincideFecha =
+                  !filtroFechaEstadias ||
+                  item.fechaEntrada === filtroFechaEstadias ||
+                  (item.fechaEntrada <= filtroFechaEstadias &&
+                    item.fechaSalida >= filtroFechaEstadias);
+                return coincideBusq && coincideFecha;
+              });
+
+              const alojadosFiltrados = estadias.filter((e) => {
+                if (e.estado !== "en_curso") return false;
+                const coincideBusq =
+                  !qEst ||
+                  e.huespedNombre.toLowerCase().includes(qEst) ||
+                  e.ambienteCodigo.toLowerCase().includes(qEst) ||
+                  (e.documento && e.documento.toLowerCase().includes(qEst));
+                const coincideFecha =
+                  !filtroFechaEstadias ||
+                  (e.fechaEntrada <= filtroFechaEstadias &&
+                    e.fechaSalida >= filtroFechaEstadias);
+                return coincideBusq && coincideFecha;
+              });
+
+              const salidasPendientes = estadias.filter((e) => {
+                if (e.estado !== "en_curso") return false;
+                const coincideBusq =
+                  !qEst ||
+                  e.huespedNombre.toLowerCase().includes(qEst) ||
+                  e.ambienteCodigo.toLowerCase().includes(qEst) ||
+                  (e.documento && e.documento.toLowerCase().includes(qEst));
+                if (!coincideBusq) return false;
+                if (filtroFechaEstadias) {
+                  return e.fechaSalida === filtroFechaEstadias;
+                }
+                return e.fechaSalida <= hoyEst;
+              });
+
+              return (
+                <div className="space-y-6">
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                      <h2 className="font-['Young_Serif',serif] text-3xl text-[#F5EBDC]">
+                        Registro de estadías
+                      </h2>
+                      <p className="text-sm text-[#C9B096] mt-0.5">
+                        Control de entradas (8:30 a 12:00), ingresos directos y
+                        salidas (hasta 11:00)
+                      </p>
+                    </div>
+
+                    <button
+                      onClick={() => {
+                        const hoyD = new Date().toISOString().split("T")[0];
+                        const manD = new Date(Date.now() + 86400000)
+                          .toISOString()
+                          .split("T")[0];
+                        const libres = ambientes.filter(
+                          (a) =>
+                            a.estado === "disponible" &&
+                            !estaAmbienteOcupadoEnFechas(a, hoyD, manD),
+                        );
+                        const primera = libres[0] || ambientes[0];
+                        setEstDirectaAmbienteId(primera?.id || "");
+                        setEstDirectaHuesped("");
+                        setEstDirectaDoc("");
+                        setEstDirectaTel("");
+                        setEstDirectaEntrada(hoyD);
+                        setEstDirectaSalida(manD);
+                        setEstDirectaPersonas(1);
+                        setEstDirectaFotocopia(true);
+                        setEstDirectaPago("pendiente");
+                        setEstDirectaComprobante("");
+                        setEstDirectaMonto(String(primera?.tarifa_base || 300));
+                        setShowNuevaEstadiaModal(true);
+                      }}
+                      className="px-4 py-2.5 rounded-xl bg-[#E0A526] hover:bg-[#F28C38] text-[#1E140C] font-bold text-xs shadow cursor-pointer"
+                    >
+                      + Nueva estadía directa
+                    </button>
                   </div>
 
-                  {llegadasPendientes.length === 0 ? (
-                    <p className="text-xs text-[#C9B096]">
-                      No hay check-ins pendientes en este momento.
-                    </p>
-                  ) : (
-                    llegadasPendientes.map((item, idx) => (
-                      <div
-                        key={item.id || idx}
-                        className="p-4 rounded-xl bg-[#2D1E12] border border-[#3D2817] hover:border-[#E0A526]/60 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                      >
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <p className="font-bold text-[#F5EBDC] text-sm">
-                              {item.huespedNombre}
-                            </p>
-                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#E0A526]/20 text-[#E0A526] font-semibold border border-[#E0A526]/30">
-                              {item.ambienteCodigo}
-                            </span>
-                          </div>
-                          <p className="text-xs text-[#C9B096] mt-0.5">
-                            Fechas: {item.fechaEntrada} al {item.fechaSalida}
-                            {item.documento ? ` · Doc: ${item.documento}` : ""}
-                          </p>
-                          <span className="text-[11px] text-[#F0C14B] font-medium block mt-1">
-                            ⚠️ Requiere Check-in para ingresar y ocupar
-                            habitación
-                          </span>
-                        </div>
+                  {/* Barra de búsqueda y filtro por fecha */}
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="relative w-full sm:w-80">
+                      <IconSearch className="w-4 h-4 text-[#C9B096] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={busquedaEstadias}
+                        onChange={(e) => setBusquedaEstadias(e.target.value)}
+                        placeholder="Buscar por huésped, habitación o CI..."
+                        className="w-full bg-[#24170E] border border-[#3D2817] focus:border-[#E0A526] rounded-xl pl-9 pr-7 py-2 text-xs text-white outline-none placeholder-[#C9B096]/60"
+                      />
+                      {busquedaEstadias && (
                         <button
-                          onClick={() => {
-                            setShowCheckInModal(item);
-                            setFormCheckInDoc(item.documento || "");
-                            setFormCheckInFotocopia(true);
-                            setFormCheckInObs("");
-                          }}
-                          className="px-4 py-2 rounded-xl bg-[#E0A526] hover:bg-[#F28C38] text-[#1E140C] font-bold text-xs shadow flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                          onClick={() => setBusquedaEstadias("")}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-[#C9B096] hover:text-white cursor-pointer"
                         >
-                          <span>Check-in →</span>
+                          ✕
                         </button>
-                      </div>
-                    ))
-                  )}
-                </div>
+                      )}
+                    </div>
 
-                <div className="rounded-2xl border border-[#3D2817] bg-[#24170E] p-5 space-y-3.5 shadow-xl">
-                  <div className="border-b border-[#3D2817] pb-3 flex items-center justify-between">
-                    <h3 className="font-['Young_Serif',serif] text-xl text-[#F5EBDC]">
-                      Huéspedes Alojados
-                    </h3>
-                    <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#5FD08E]/20 text-[#5FD08E] border border-[#5FD08E]/40 font-bold">
-                      {estadias.filter((e) => e.estado === "en_curso").length}{" "}
-                      hospedados
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-[#C9B096]">
+                        Filtrar fecha:
+                      </span>
+                      <input
+                        type="date"
+                        value={filtroFechaEstadias}
+                        onChange={(e) => setFiltroFechaEstadias(e.target.value)}
+                        className="bg-[#24170E] border border-[#3D2817] focus:border-[#E0A526] rounded-xl px-3 py-2 text-xs text-white outline-none"
+                      />
+                      <button
+                        onClick={() => setFiltroFechaEstadias(hoyEst)}
+                        className={`px-3 py-2 rounded-xl text-xs font-semibold border cursor-pointer ${
+                          filtroFechaEstadias === hoyEst
+                            ? "bg-[#E0A526] text-[#1E140C] border-[#E0A526]"
+                            : "bg-[#24170E] text-[#C9B096] border-[#3D2817] hover:text-white"
+                        }`}
+                      >
+                        Hoy
+                      </button>
+                      {filtroFechaEstadias && (
+                        <button
+                          onClick={() => setFiltroFechaEstadias("")}
+                          className="px-3 py-2 rounded-xl bg-[#2D1E12] text-xs font-semibold text-[#C9B096] hover:text-white border border-[#5A3418] cursor-pointer"
+                        >
+                          Ver todas
+                        </button>
+                      )}
+                    </div>
                   </div>
 
-                  {estadias.filter((e) => e.estado === "en_curso").length ===
-                  0 ? (
-                    <p className="text-xs text-[#C9B096]">
-                      No hay huéspedes alojados actualmente.
-                    </p>
-                  ) : (
-                    estadias
-                      .filter((e) => e.estado === "en_curso")
-                      .map((e) => (
-                        <div
-                          key={e.id}
-                          className="p-4 rounded-xl bg-[#2D1E12] border border-[#3D2817] flex items-center justify-between"
-                        >
-                          <div>
-                            <p className="font-bold text-[#F5EBDC] text-sm">
-                              {e.huespedNombre} · {e.ambienteCodigo}
-                            </p>
-                            <p className="text-xs text-[#C9B096]">
-                              Salida programada: {e.fechaSalida}
-                            </p>
-                            <span className="text-[11px] text-[#5FD08E] font-medium block mt-0.5">
-                              ✓ En estadía activa
-                            </span>
-                          </div>
-                          <button
-                            onClick={() => {
-                              setShowCheckOutWarning(e);
-                              setFormCheckOutLlave(true);
-                              setFormCheckOutHabitacionOk(true);
-                            }}
-                            className="px-4 py-2 rounded-xl bg-[#3D2817] hover:bg-[#C2570C] text-[#F5EBDC] font-bold text-xs border border-[#5A3418] cursor-pointer"
+                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                    {/* LLEGADAS PENDIENTES */}
+                    <div className="rounded-2xl border border-[#3D2817] bg-[#24170E] p-5 space-y-3.5 shadow-xl">
+                      <div className="border-b border-[#3D2817] pb-3 flex items-center justify-between">
+                        <h3 className="font-['Young_Serif',serif] text-lg text-[#F5EBDC]">
+                          Llegadas pendientes
+                        </h3>
+                        <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#E0A526]/20 text-[#E0A526] border border-[#E0A526]/40 font-bold">
+                          {llegadasFiltradas.length}
+                        </span>
+                      </div>
+
+                      {llegadasFiltradas.length === 0 ? (
+                        <p className="text-xs text-[#C9B096]">
+                          No hay check-ins pendientes para este filtro.
+                        </p>
+                      ) : (
+                        llegadasFiltradas.map((item, idx) => (
+                          <div
+                            key={item.id || idx}
+                            className="p-3.5 rounded-xl bg-[#2D1E12] border border-[#3D2817] hover:border-[#E0A526]/60 transition-all space-y-2.5"
                           >
-                            Check-out →
-                          </button>
-                        </div>
-                      ))
-                  )}
+                            <div>
+                              <div className="flex items-center justify-between gap-2">
+                                <p className="font-bold text-[#F5EBDC] text-sm">
+                                  {item.huespedNombre}
+                                </p>
+                                <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#E0A526]/20 text-[#E0A526] font-semibold border border-[#E0A526]/30">
+                                  {item.ambienteCodigo}
+                                </span>
+                              </div>
+                              <p className="text-xs text-[#C9B096] mt-0.5">
+                                {item.fechaEntrada} al {item.fechaSalida}
+                                {item.documento
+                                  ? ` · CI: ${item.documento}`
+                                  : ""}
+                              </p>
+                              <span className="text-[11px] text-[#F0C14B] font-medium block mt-1">
+                                {item.saldoPendiente > 0
+                                  ? `Saldo por cobrar: Bs ${item.saldoPendiente}`
+                                  : "Reserva pagada · Lista para Check-in"}
+                              </span>
+                            </div>
+                            <button
+                              onClick={() => {
+                                setShowCheckInModal(item);
+                                setFormCheckInDoc(item.documento || "");
+                                setFormCheckInFotocopia(true);
+                                setFormCheckInObs("");
+                                setFormCheckInPago("pendiente");
+                                setFormCheckInComprobante("");
+                              }}
+                              className="w-full py-2 rounded-xl bg-[#E0A526] hover:bg-[#F28C38] text-[#1E140C] font-bold text-xs shadow cursor-pointer"
+                            >
+                              Check-in →
+                            </button>
+                          </div>
+                        ))
+                      )}
+                    </div>
+
+                    {/* HUÉSPEDES ALOJADOS */}
+                    <div className="rounded-2xl border border-[#3D2817] bg-[#24170E] p-5 space-y-3.5 shadow-xl">
+                      <div className="border-b border-[#3D2817] pb-3 flex items-center justify-between">
+                        <h3 className="font-['Young_Serif',serif] text-lg text-[#F5EBDC]">
+                          Huéspedes alojados
+                        </h3>
+                        <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#5FD08E]/20 text-[#5FD08E] border border-[#5FD08E]/40 font-bold">
+                          {alojadosFiltrados.length}
+                        </span>
+                      </div>
+
+                      {alojadosFiltrados.length === 0 ? (
+                        <p className="text-xs text-[#C9B096]">
+                          No hay huéspedes alojados con este filtro.
+                        </p>
+                      ) : (
+                        alojadosFiltrados.map((e) => {
+                          const pagada = estaEstadiaPagada(e);
+                          return (
+                            <div
+                              key={e.id}
+                              className="p-3.5 rounded-xl bg-[#2D1E12] border border-[#3D2817] space-y-2.5"
+                            >
+                              <div>
+                                <div className="flex items-center justify-between gap-2">
+                                  <p className="font-bold text-[#F5EBDC] text-sm">
+                                    {e.huespedNombre}
+                                  </p>
+                                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#5FD08E]/20 text-[#5FD08E] font-semibold border border-[#5FD08E]/30">
+                                    {e.ambienteCodigo}
+                                  </span>
+                                </div>
+                                <p className="text-xs text-[#C9B096] mt-0.5">
+                                  {e.fechaEntrada} al {e.fechaSalida}
+                                </p>
+                                <span
+                                  className={`text-[11px] font-semibold block mt-1 ${
+                                    pagada ? "text-[#5FD08E]" : "text-[#F28C38]"
+                                  }`}
+                                >
+                                  {pagada
+                                    ? "✓ Estadía pagada"
+                                    : `Pago pendiente (Bs ${e.saldoPendiente})`}
+                                </span>
+                              </div>
+                              <button
+                                onClick={() => {
+                                  setShowCheckOutWarning(e);
+                                  setFormCheckOutLlave(true);
+                                  setFormCheckOutHabitacionOk(true);
+                                  setCheckoutErrorPago(false);
+                                  setMostrarPagoEnCheckout(false);
+                                  setFormCheckoutMetodo("Efectivo");
+                                  setFormCheckoutComprobante("");
+                                  setFormCheckoutMonto(
+                                    String(
+                                      e.saldoPendiente > 0
+                                        ? e.saldoPendiente
+                                        : encontrarReservaDeEstadia(e)
+                                            ?.montoTotal || 300,
+                                    ),
+                                  );
+                                }}
+                                className="w-full py-2 rounded-xl bg-[#3D2817] hover:bg-[#C2570C] text-[#F5EBDC] font-bold text-xs border border-[#5A3418] cursor-pointer"
+                              >
+                                Check-out →
+                              </button>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+
+                    {/* SALIDAS PENDIENTES */}
+                    <div className="rounded-2xl border border-[#3D2817] bg-[#24170E] p-5 space-y-3.5 shadow-xl">
+                      <div className="border-b border-[#3D2817] pb-3 flex items-center justify-between">
+                        <h3 className="font-['Young_Serif',serif] text-lg text-[#F5EBDC]">
+                          Salidas pendientes
+                        </h3>
+                        <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#C2570C]/20 text-[#F28C38] border border-[#C2570C]/40 font-bold">
+                          {salidasPendientes.length}
+                        </span>
+                      </div>
+
+                      {salidasPendientes.length === 0 ? (
+                        <p className="text-xs text-[#C9B096]">
+                          No hay salidas programadas pendientes para{" "}
+                          {filtroFechaEstadias || "hoy"}.
+                        </p>
+                      ) : (
+                        salidasPendientes.map((e) => {
+                          const pagada = estaEstadiaPagada(e);
+                          const vencida = e.fechaSalida < hoyEst;
+                          return (
+                            <div
+                              key={e.id}
+                              className="p-3.5 rounded-xl bg-[#2D1E12] border border-[#C2570C]/50 space-y-2.5"
+                            >
+                              <div>
+                                <div className="flex items-center justify-between gap-2">
+                                  <p className="font-bold text-[#F5EBDC] text-sm">
+                                    {e.huespedNombre}
+                                  </p>
+                                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#C2570C]/25 text-[#F28C38] font-bold border border-[#C2570C]/40">
+                                    {vencida ? "Salida vencida" : "Salida hoy"}
+                                  </span>
+                                </div>
+                                <p className="text-xs text-[#E0A526] font-semibold mt-0.5">
+                                  {e.ambienteCodigo} · Salida: {e.fechaSalida}
+                                </p>
+                                <span
+                                  className={`text-[11px] font-semibold block mt-1 ${
+                                    pagada ? "text-[#5FD08E]" : "text-rose-400"
+                                  }`}
+                                >
+                                  {pagada
+                                    ? "✓ Pago verificado en sistema"
+                                    : `Requiere cobro antes de salir (Bs ${e.saldoPendiente})`}
+                                </span>
+                              </div>
+                              <button
+                                onClick={() => {
+                                  setShowCheckOutWarning(e);
+                                  setFormCheckOutLlave(true);
+                                  setFormCheckOutHabitacionOk(true);
+                                  setCheckoutErrorPago(false);
+                                  setMostrarPagoEnCheckout(false);
+                                  setFormCheckoutMetodo("Efectivo");
+                                  setFormCheckoutComprobante("");
+                                  setFormCheckoutMonto(
+                                    String(
+                                      e.saldoPendiente > 0
+                                        ? e.saldoPendiente
+                                        : encontrarReservaDeEstadia(e)
+                                            ?.montoTotal || 300,
+                                    ),
+                                  );
+                                }}
+                                className="w-full py-2 rounded-xl bg-[#C2570C] hover:bg-[#E0A526] hover:text-[#1E140C] text-white font-bold text-xs shadow cursor-pointer"
+                              >
+                                Procesar Check-out →
+                              </button>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </div>
-          )}
+              );
+            })()}
 
           {/* VISTA 5: HUÉSPEDES (CRUD COMPLETO CON HISTORIAL) */}
           {seccionActiva === "huespedes" && (
@@ -3131,201 +3549,434 @@ export default function AdminDashboard({
           )}
 
           {/* VISTA 6: CAJA Y PAGOS */}
-          {seccionActiva === "caja" && (
-            <div className="space-y-6">
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <h2 className="font-['Young_Serif',serif] text-3xl text-[#F5EBDC]">
-                    Caja y Pagos
-                  </h2>
-                  <p className="text-sm text-[#C9B096] mt-0.5">
-                    Control de ingresos, egresos y comprobantes
-                    QR/Transferencias
-                  </p>
-                </div>
+          {seccionActiva === "caja" &&
+            (() => {
+              const hoyCaja = new Date().toISOString().split("T")[0];
+              const qCaja = busquedaCaja.toLowerCase().trim();
+              const movimientosFiltrados = cajaMovimientos.filter((m) => {
+                const coincideFecha =
+                  !filtroFechaCaja || m.fecha === filtroFechaCaja;
+                const coincideBusq =
+                  !qCaja ||
+                  m.detalle.toLowerCase().includes(qCaja) ||
+                  m.categoria.toLowerCase().includes(qCaja) ||
+                  m.metodo.toLowerCase().includes(qCaja) ||
+                  m.fecha.includes(qCaja);
+                return coincideFecha && coincideBusq;
+              });
 
-                <div className="flex items-center gap-3">
-                  <button
-                    onClick={() => setShowNuevoEgresoModal(true)}
-                    className="px-4 py-2 rounded-xl bg-[#3D2817] hover:bg-[#5A3418] border border-[#5A3418] text-xs font-semibold cursor-pointer"
-                  >
-                    - Registrar egreso
-                  </button>
-                  <button
-                    onClick={() => setShowNuevoIngresoModal(true)}
-                    className="px-4 py-2 rounded-xl bg-[#E0A526] hover:bg-[#F28C38] text-[#1E140C] text-xs font-bold shadow cursor-pointer"
-                  >
-                    + Registrar ingreso
-                  </button>
-                  <button
-                    onClick={() => setShowCierreCajaModal(true)}
-                    className="px-4 py-2 rounded-xl bg-[#2D6F8E] hover:bg-[#2F7D4F] text-white text-xs font-bold cursor-pointer"
-                  >
-                    Cierre de turno
-                  </button>
-                </div>
-              </div>
+              const ingresosFiltrados = movimientosFiltrados
+                .filter((m) => m.tipo === "ingreso")
+                .reduce((acc, m) => acc + m.monto, 0);
+              const egresosFiltrados = movimientosFiltrados
+                .filter((m) => m.tipo === "egreso")
+                .reduce((acc, m) => acc + m.monto, 0);
 
-              {/* Métricas */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-                <div className="p-5 rounded-2xl bg-[#24170E] border border-[#3D2817] shadow-xl">
-                  <span className="text-xs text-[#C9B096] font-semibold">
-                    Ingresos registrados hoy
-                  </span>
-                  <p className="font-['Young_Serif',serif] text-3xl text-[#5FD08E] mt-1">
-                    + Bs {totalIngresos.toFixed(2)}
-                  </p>
-                </div>
-                <div className="p-5 rounded-2xl bg-[#24170E] border border-[#3D2817] shadow-xl">
-                  <span className="text-xs text-[#C9B096] font-semibold">
-                    Egresos registrados hoy
-                  </span>
-                  <p className="font-['Young_Serif',serif] text-3xl text-[#F28C38] mt-1">
-                    - Bs {totalEgresos.toFixed(2)}
-                  </p>
-                </div>
-                <div className="p-5 rounded-2xl bg-[#24170E] border border-[#5A3418] shadow-xl">
-                  <span className="text-xs text-[#E0A526] font-semibold">
-                    Saldo total en caja
-                  </span>
-                  <p className="font-['Young_Serif',serif] text-3xl text-[#E0A526] mt-1">
-                    Bs {saldoCaja.toFixed(2)}
-                  </p>
-                </div>
-              </div>
+              return (
+                <div className="space-y-6">
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                      <h2 className="font-['Young_Serif',serif] text-3xl text-[#F5EBDC]">
+                        Control de caja
+                      </h2>
+                      <p className="text-sm text-[#C9B096] mt-0.5">
+                        Control de ingresos, egresos y comprobantes
+                        QR/Transferencias
+                      </p>
+                    </div>
 
-              {/* Tabla de Movimientos */}
-              <div className="rounded-2xl border border-[#3D2817] bg-[#24170E] overflow-hidden shadow-xl">
-                <table className="w-full border-collapse text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-[#3D2817] bg-[#1E140C] text-[#C9B096]">
-                      <th className="p-3.5 font-semibold">Fecha</th>
-                      <th className="p-3.5 font-semibold">Tipo</th>
-                      <th className="p-3.5 font-semibold">Categoría</th>
-                      <th className="p-3.5 font-semibold">Detalle</th>
-                      <th className="p-3.5 font-semibold">Método</th>
-                      <th className="p-3.5 font-semibold text-right">Monto</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {cajaMovimientos.length === 0 ? (
-                      <tr>
-                        <td
-                          colSpan={6}
-                          className="p-4 text-center text-[#C9B096]"
-                        >
-                          No hay movimientos registrados en la base de datos.
-                        </td>
-                      </tr>
-                    ) : (
-                      cajaMovimientos.map((m) => (
-                        <tr
-                          key={m.id}
-                          className="border-b border-[#3D2817] hover:bg-[#2D1E12]/50"
-                        >
-                          <td className="p-3.5 text-[#C9B096]">{m.fecha}</td>
-                          <td className="p-3.5">
-                            <span
-                              className={`px-2 py-0.5 rounded text-[11px] font-bold ${
-                                m.tipo === "ingreso"
-                                  ? "bg-[#2F7D4F]/20 text-[#5FD08E]"
-                                  : "bg-[#C2570C]/20 text-[#F28C38]"
-                              }`}
-                            >
-                              {m.tipo.toUpperCase()}
-                            </span>
-                          </td>
-                          <td className="p-3.5 font-bold text-white">
-                            {m.categoria}
-                          </td>
-                          <td className="p-3.5 text-[#C9B096]">{m.detalle}</td>
-                          <td className="p-3.5 text-white">{m.metodo}</td>
-                          <td
-                            className={`p-3.5 text-right font-bold text-sm ${
-                              m.tipo === "ingreso"
-                                ? "text-[#5FD08E]"
-                                : "text-[#F28C38]"
-                            }`}
-                          >
-                            {m.tipo === "ingreso" ? "+" : "-"} Bs{" "}
-                            {m.monto.toFixed(2)}
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
-          {/* VISTA 7: LIMPIEZA */}
-          {seccionActiva === "limpieza" && (
-            <div className="space-y-6">
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <h2 className="font-['Young_Serif',serif] text-3xl text-[#F5EBDC]">
-                    Limpieza
-                  </h2>
-                  <p className="text-sm text-[#C9B096] mt-0.5">
-                    Control de cuartos en desinfección y preparación de
-                    ambientes
-                  </p>
-                </div>
-
-                <button
-                  onClick={() => setShowNuevaTareaModal(true)}
-                  className="px-4 py-2 rounded-xl bg-[#E0A526] hover:bg-[#F28C38] text-[#1E140C] text-xs font-bold shadow cursor-pointer"
-                >
-                  + Nueva tarea
-                </button>
-              </div>
-
-              {tareasLimpieza.length === 0 ? (
-                <div className="p-8 rounded-2xl bg-[#24170E] border border-[#3D2817] text-center text-sm text-[#C9B096]">
-                  No hay tareas de limpieza pendientes en este momento.
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                  {tareasLimpieza.map((t) => (
-                    <div
-                      key={t.id}
-                      className="p-5 rounded-2xl bg-[#24170E] border border-[#3D2817] flex flex-col justify-between space-y-4 shadow-xl"
-                    >
-                      <div>
-                        <div className="flex items-center justify-between mb-2">
-                          <span className="font-bold text-[#E0A526] text-base">
-                            {t.ambienteCodigo}
-                          </span>
-                          <span className="px-2 py-0.5 rounded text-[11px] bg-[#2D6F8E]/20 text-[#6DB7D9] border border-[#2D6F8E] font-semibold">
-                            {t.origen === "checkout"
-                              ? "Salida de Huésped"
-                              : "Manual"}
-                          </span>
-                        </div>
-                        <p className="text-sm text-[#F5EBDC]">{t.tarea}</p>
-                        <p className="text-xs text-[#C9B096] mt-2">
-                          Asignado a:{" "}
-                          <strong className="text-white">
-                            {t.responsable}
-                          </strong>
-                        </p>
-                      </div>
-
+                    <div className="flex items-center gap-3">
                       <button
-                        onClick={() =>
-                          handleLiberarHabitacion(t.ambienteCodigo)
-                        }
-                        className="w-full py-2.5 rounded-xl bg-[#2D6F8E] hover:bg-[#2F7D4F] text-white text-xs font-bold transition-all shadow cursor-pointer"
+                        onClick={() => setShowNuevoEgresoModal(true)}
+                        className="px-4 py-2 rounded-xl bg-[#3D2817] hover:bg-[#5A3418] border border-[#5A3418] text-xs font-semibold cursor-pointer"
                       >
-                        ✓ Marcar como Lista (Liberar Habitación)
+                        - Registrar egreso
+                      </button>
+                      <button
+                        onClick={() => setShowNuevoIngresoModal(true)}
+                        className="px-4 py-2 rounded-xl bg-[#E0A526] hover:bg-[#F28C38] text-[#1E140C] text-xs font-bold shadow cursor-pointer"
+                      >
+                        + Registrar ingreso
+                      </button>
+                      <button
+                        onClick={() => setShowCierreCajaModal(true)}
+                        className="px-4 py-2 rounded-xl bg-[#2D6F8E] hover:bg-[#2F7D4F] text-white text-xs font-bold cursor-pointer"
+                      >
+                        Cierre de turno
                       </button>
                     </div>
-                  ))}
+                  </div>
+
+                  {/* Barra de búsqueda y filtro por fecha */}
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="relative w-full sm:w-80">
+                      <IconSearch className="w-4 h-4 text-[#C9B096] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={busquedaCaja}
+                        onChange={(e) => setBusquedaCaja(e.target.value)}
+                        placeholder="Buscar por habitación (Ej: Habitación 201), detalle o método..."
+                        className="w-full bg-[#24170E] border border-[#3D2817] focus:border-[#E0A526] rounded-xl pl-9 pr-7 py-2 text-xs text-white outline-none placeholder-[#C9B096]/60"
+                      />
+                      {busquedaCaja && (
+                        <button
+                          onClick={() => setBusquedaCaja("")}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-[#C9B096] hover:text-white cursor-pointer"
+                        >
+                          ✕
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-[#C9B096]">
+                        Filtrar fecha:
+                      </span>
+                      <input
+                        type="date"
+                        value={filtroFechaCaja}
+                        onChange={(e) => setFiltroFechaCaja(e.target.value)}
+                        className="bg-[#24170E] border border-[#3D2817] focus:border-[#E0A526] rounded-xl px-3 py-2 text-xs text-white outline-none"
+                      />
+                      <button
+                        onClick={() => setFiltroFechaCaja(hoyCaja)}
+                        className={`px-3 py-2 rounded-xl text-xs font-semibold border cursor-pointer ${
+                          filtroFechaCaja === hoyCaja
+                            ? "bg-[#E0A526] text-[#1E140C] border-[#E0A526]"
+                            : "bg-[#24170E] text-[#C9B096] border-[#3D2817] hover:text-white"
+                        }`}
+                      >
+                        Hoy
+                      </button>
+                      {filtroFechaCaja && (
+                        <button
+                          onClick={() => setFiltroFechaCaja("")}
+                          className="px-3 py-2 rounded-xl bg-[#2D1E12] text-xs font-semibold text-[#C9B096] hover:text-white border border-[#5A3418] cursor-pointer"
+                        >
+                          Ver todas
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Métricas */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+                    <div className="p-5 rounded-2xl bg-[#24170E] border border-[#3D2817] shadow-xl">
+                      <span className="text-xs text-[#C9B096] font-semibold">
+                        Ingresos{" "}
+                        {filtroFechaCaja ? `(${filtroFechaCaja})` : "(todos)"}
+                      </span>
+                      <p className="font-['Young_Serif',serif] text-3xl text-[#5FD08E] mt-1">
+                        + Bs {ingresosFiltrados.toFixed(2)}
+                      </p>
+                    </div>
+                    <div className="p-5 rounded-2xl bg-[#24170E] border border-[#3D2817] shadow-xl">
+                      <span className="text-xs text-[#C9B096] font-semibold">
+                        Egresos{" "}
+                        {filtroFechaCaja ? `(${filtroFechaCaja})` : "(todos)"}
+                      </span>
+                      <p className="font-['Young_Serif',serif] text-3xl text-[#F28C38] mt-1">
+                        - Bs {egresosFiltrados.toFixed(2)}
+                      </p>
+                    </div>
+                    <div className="p-5 rounded-2xl bg-[#24170E] border border-[#5A3418] shadow-xl">
+                      <span className="text-xs text-[#E0A526] font-semibold">
+                        Saldo total en caja
+                      </span>
+                      <p className="font-['Young_Serif',serif] text-3xl text-[#E0A526] mt-1">
+                        Bs {saldoCaja.toFixed(2)}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Tabla de Movimientos */}
+                  <div className="rounded-2xl border border-[#3D2817] bg-[#24170E] overflow-hidden shadow-xl">
+                    <table className="w-full border-collapse text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-[#3D2817] bg-[#1E140C] text-[#C9B096]">
+                          <th className="p-3.5 font-semibold">Fecha</th>
+                          <th className="p-3.5 font-semibold">Tipo</th>
+                          <th className="p-3.5 font-semibold">Categoría</th>
+                          <th className="p-3.5 font-semibold">
+                            Detalle (Habitación / Concepto)
+                          </th>
+                          <th className="p-3.5 font-semibold">Método</th>
+                          <th className="p-3.5 font-semibold text-right">
+                            Monto
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {movimientosFiltrados.length === 0 ? (
+                          <tr>
+                            <td
+                              colSpan={6}
+                              className="p-4 text-center text-[#C9B096]"
+                            >
+                              No hay movimientos que coincidan con la búsqueda o
+                              fecha.
+                            </td>
+                          </tr>
+                        ) : (
+                          movimientosFiltrados.map((m) => (
+                            <tr
+                              key={m.id}
+                              className="border-b border-[#3D2817] hover:bg-[#2D1E12]/50"
+                            >
+                              <td className="p-3.5 text-[#C9B096]">
+                                {m.fecha}
+                              </td>
+                              <td className="p-3.5">
+                                <span
+                                  className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                                    m.tipo === "ingreso"
+                                      ? "bg-[#2F7D4F]/20 text-[#5FD08E]"
+                                      : "bg-[#C2570C]/20 text-[#F28C38]"
+                                  }`}
+                                >
+                                  {m.tipo.toUpperCase()}
+                                </span>
+                              </td>
+                              <td className="p-3.5 font-bold text-white">
+                                {m.categoria}
+                              </td>
+                              <td className="p-3.5 text-[#C9B096]">
+                                {m.detalle}
+                                {m.estadiaVinculada && (
+                                  <span className="ml-2 px-1.5 py-0.5 rounded bg-[#E0A526]/15 text-[#E0A526] text-[10px] font-semibold">
+                                    Vinculada
+                                  </span>
+                                )}
+                              </td>
+                              <td className="p-3.5 text-white">
+                                {m.metodo}
+                                {m.comprobanteUrl && (
+                                  <a
+                                    href={m.comprobanteUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="ml-2 text-[10px] text-[#E0A526] underline"
+                                  >
+                                    Ver QR
+                                  </a>
+                                )}
+                              </td>
+                              <td
+                                className={`p-3.5 text-right font-bold text-sm ${
+                                  m.tipo === "ingreso"
+                                    ? "text-[#5FD08E]"
+                                    : "text-[#F28C38]"
+                                }`}
+                              >
+                                {m.tipo === "ingreso" ? "+" : "-"} Bs{" "}
+                                {m.monto.toFixed(2)}
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
-              )}
-            </div>
-          )}
+              );
+            })()}
+
+          {/* VISTA 7: GESTIÓN DE LIMPIEZA */}
+          {seccionActiva === "limpieza" &&
+            (() => {
+              const qLimp = busquedaLimpieza.toLowerCase().trim();
+              const tareasFiltradas = tareasLimpieza.filter((t) => {
+                const coincideEstado = qLimp
+                  ? true
+                  : filtroLimpiezaEstado === "todas" ||
+                    t.estado === filtroLimpiezaEstado;
+                const coincideBusq =
+                  !qLimp ||
+                  t.ambienteCodigo.toLowerCase().includes(qLimp) ||
+                  t.responsable.toLowerCase().includes(qLimp) ||
+                  t.tarea.toLowerCase().includes(qLimp);
+                return coincideEstado && coincideBusq;
+              });
+
+              const ambientesCoincidentesLimp = qLimp
+                ? ambientes.filter(
+                    (a) =>
+                      a.codigo.toLowerCase().includes(qLimp) ||
+                      a.nombre.toLowerCase().includes(qLimp),
+                  )
+                : [];
+
+              return (
+                <div className="space-y-6">
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                      <h2 className="font-['Young_Serif',serif] text-3xl text-[#F5EBDC]">
+                        Gestión de limpieza
+                      </h2>
+                      <p className="text-sm text-[#C9B096] mt-0.5">
+                        Control de cuartos en desinfección y estado de limpieza
+                      </p>
+                    </div>
+
+                    <button
+                      onClick={() => setShowNuevaTareaModal(true)}
+                      className="px-4 py-2 rounded-xl bg-[#E0A526] hover:bg-[#F28C38] text-[#1E140C] text-xs font-bold shadow cursor-pointer"
+                    >
+                      + Nueva tarea
+                    </button>
+                  </div>
+
+                  {/* Barra de búsqueda y filtro de estado */}
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="relative w-full sm:w-80">
+                      <IconSearch className="w-4 h-4 text-[#C9B096] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={busquedaLimpieza}
+                        onChange={(e) => setBusquedaLimpieza(e.target.value)}
+                        placeholder="Buscar habitación (Ej: 101, HAB-101) o responsable..."
+                        className="w-full bg-[#24170E] border border-[#3D2817] focus:border-[#E0A526] rounded-xl pl-9 pr-7 py-2 text-xs text-white outline-none placeholder-[#C9B096]/60"
+                      />
+                      {busquedaLimpieza && (
+                        <button
+                          onClick={() => setBusquedaLimpieza("")}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-[#C9B096] hover:text-white cursor-pointer"
+                        >
+                          ✕
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      {(["todas", "pendiente", "realizada"] as const).map(
+                        (est) => (
+                          <button
+                            key={est}
+                            onClick={() => setFiltroLimpiezaEstado(est)}
+                            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border cursor-pointer ${
+                              filtroLimpiezaEstado === est
+                                ? "bg-[#E0A526] text-[#1E140C] border-[#E0A526]"
+                                : "bg-[#24170E] border-[#3D2817] text-[#C9B096]"
+                            }`}
+                          >
+                            {est === "todas"
+                              ? "Todas"
+                              : est === "pendiente"
+                                ? "Pendientes"
+                                : "Ya limpiadas"}
+                          </button>
+                        ),
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Resumen rápido al buscar una habitación específica */}
+                  {qLimp && ambientesCoincidentesLimp.length > 0 && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                      {ambientesCoincidentesLimp.map((a) => {
+                        const tienePendiente = tareasLimpieza.some(
+                          (t) =>
+                            t.estado === "pendiente" &&
+                            (t.ambienteCodigo === a.codigo ||
+                              t.ambienteCodigo === a.nombre ||
+                              t.ambienteCodigo.includes(a.codigo)),
+                        );
+                        const enLimpieza =
+                          a.estado === "limpieza" || tienePendiente;
+                        return (
+                          <div
+                            key={a.id}
+                            className={`p-3.5 rounded-xl border text-xs flex items-center justify-between ${
+                              enLimpieza
+                                ? "bg-[#2D1E12] border-[#6DB7D9]/50 text-[#F5EBDC]"
+                                : "bg-[#193022] border-[#2F7D4F] text-[#5FD08E]"
+                            }`}
+                          >
+                            <div>
+                              <p className="font-bold">
+                                {a.nombre || a.codigo} ({a.tipo})
+                              </p>
+                              <p className="text-[11px] opacity-90">
+                                {enLimpieza
+                                  ? "Pendiente de limpieza / En desinfección"
+                                  : "✓ Ya fue limpiada (Lista y disponible)"}
+                              </p>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {tareasFiltradas.length === 0 ? (
+                    <div className="p-8 rounded-2xl bg-[#24170E] border border-[#3D2817] text-center text-sm text-[#C9B096]">
+                      No hay tareas de limpieza registradas con este filtro.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                      {tareasFiltradas.map((t) => {
+                        const realizada = t.estado === "realizada";
+                        return (
+                          <div
+                            key={t.id}
+                            className={`p-5 rounded-2xl bg-[#24170E] border flex flex-col justify-between space-y-4 shadow-xl ${
+                              realizada
+                                ? "border-[#2F7D4F]/60"
+                                : "border-[#3D2817]"
+                            }`}
+                          >
+                            <div>
+                              <div className="flex items-center justify-between mb-2">
+                                <span className="font-bold text-[#E0A526] text-base">
+                                  {t.ambienteCodigo}
+                                </span>
+                                <span
+                                  className={`px-2 py-0.5 rounded text-[11px] font-semibold border ${
+                                    realizada
+                                      ? "bg-[#2F7D4F]/20 text-[#5FD08E] border-[#2F7D4F]"
+                                      : "bg-[#2D6F8E]/20 text-[#6DB7D9] border-[#2D6F8E]"
+                                  }`}
+                                >
+                                  {realizada
+                                    ? "✓ Ya fue limpiada"
+                                    : t.origen === "checkout"
+                                      ? "Pendiente (Salida)"
+                                      : "Pendiente (Manual)"}
+                                </span>
+                              </div>
+                              <p className="text-sm text-[#F5EBDC]">
+                                {t.tarea}
+                              </p>
+                              <p className="text-xs text-[#C9B096] mt-2">
+                                Asignado a:{" "}
+                                <strong className="text-white">
+                                  {t.responsable}
+                                </strong>
+                              </p>
+                            </div>
+
+                            {!realizada ? (
+                              <button
+                                onClick={() =>
+                                  handleLiberarHabitacion(t.ambienteCodigo)
+                                }
+                                className="w-full py-2.5 rounded-xl bg-[#2D6F8E] hover:bg-[#2F7D4F] text-white text-xs font-bold transition-all shadow cursor-pointer"
+                              >
+                                ✓ Marcar como Lista (Liberar Habitación)
+                              </button>
+                            ) : (
+                              <div className="w-full py-2 rounded-xl bg-[#193022] text-[#5FD08E] text-xs font-bold text-center border border-[#2F7D4F]/50">
+                                ✓ Limpieza completada
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
           {/* VISTA 8: CONTROL DE PERSONAL (USUARIOS) */}
           {seccionActiva === "usuarios" && esAdmin && (
@@ -3790,7 +4441,7 @@ export default function AdminDashboard({
 
               <div>
                 <label className="block text-[#C9B096] mb-1 font-semibold">
-                  Reserva vinculada
+                  Reserva / Estadía vinculada
                 </label>
                 <select
                   value={nuevoMovReservaVinculada}
@@ -3799,21 +4450,62 @@ export default function AdminDashboard({
                     setNuevoMovReservaVinculada(selId);
                     const res = reservas.find((r) => r.id === selId);
                     if (res) {
-                      setNuevoMovDetalle(
-                        `Cobro estadía ${res.ambienteCodigo} - ${res.huespedNombre}`,
+                      const ambObj = ambientes.find(
+                        (a) =>
+                          a.id === res.ambienteId ||
+                          a.codigo === res.ambienteCodigo ||
+                          a.nombre === res.ambienteCodigo,
                       );
+                      const nombreHab = ambObj?.nombre || res.ambienteCodigo;
+                      setNuevoMovDetalle(`${nombreHab} - ${res.huespedNombre}`);
                       setNuevoMovMonto(String(res.montoTotal || 300));
+                    } else {
+                      const est = estadias.find((x) => x.id === selId);
+                      if (est) {
+                        const ambObj = ambientes.find(
+                          (a) =>
+                            a.codigo === est.ambienteCodigo ||
+                            a.nombre === est.ambienteCodigo,
+                        );
+                        const nombreHab = ambObj?.nombre || est.ambienteCodigo;
+                        setNuevoMovDetalle(
+                          `${nombreHab} - ${est.huespedNombre}`,
+                        );
+                        setNuevoMovMonto(String(est.saldoPendiente || 300));
+                      }
                     }
                   }}
                   className="w-full bg-[#1E140C] border border-[#3D2817] rounded-xl px-3 py-2 text-xs text-[#F5EBDC] outline-none"
                 >
                   <option value="">— sin vincular —</option>
                   {reservas
-                    .filter((r) => r.estadoPago === "pendiente")
+                    .filter(
+                      (r) =>
+                        r.estadoPago === "pendiente" &&
+                        (r.estado as string) !== "cancelada",
+                    )
                     .map((r) => (
                       <option key={r.id} value={r.id}>
-                        {r.ambienteCodigo} — {r.huespedNombre} (Por pagar: Bs{" "}
-                        {r.montoTotal || 300})
+                        {r.ambienteCodigo} — {r.huespedNombre} ({r.fechaEntrada}{" "}
+                        al {r.fechaSalida} · Bs {r.montoTotal || 300})
+                      </option>
+                    ))}
+                  {estadias
+                    .filter(
+                      (e) =>
+                        e.estado === "en_curso" &&
+                        e.saldoPendiente > 0 &&
+                        !reservas.some(
+                          (r) =>
+                            r.estadoPago === "pendiente" &&
+                            r.huespedNombre.toLowerCase() ===
+                              e.huespedNombre.toLowerCase(),
+                        ),
+                    )
+                    .map((e) => (
+                      <option key={e.id} value={e.id}>
+                        {e.ambienteCodigo} — {e.huespedNombre} (Estadía activa ·
+                        Bs {e.saldoPendiente})
                       </option>
                     ))}
                 </select>
@@ -3918,31 +4610,110 @@ export default function AdminDashboard({
             <div className="space-y-3 text-xs">
               <div>
                 <label className="block text-[#C9B096] mb-1 font-semibold">
-                  Ambiente / Habitación *
+                  Ambiente / Habitación * (Solo libres en esas fechas)
                 </label>
-                <select
-                  value={reservaAmbiente}
-                  onChange={(e) => {
-                    const sel = e.target.value;
-                    setReservaAmbiente(sel);
-                    const ambObj = ambientes.find(
-                      (a) =>
-                        a.id === sel || a.nombre === sel || a.codigo === sel,
+                {(() => {
+                  const libresEnRango = ambientes.filter(
+                    (a) =>
+                      !estaAmbienteOcupadoEnFechas(
+                        a,
+                        reservaEntrada,
+                        reservaSalida,
+                      ),
+                  );
+                  const ocupadasEnRango = ambientes.filter((a) =>
+                    estaAmbienteOcupadoEnFechas(
+                      a,
+                      reservaEntrada,
+                      reservaSalida,
+                    ),
+                  );
+                  const ambSeleccionado = ambientes.find(
+                    (a) =>
+                      (reservaAmbienteId && a.id === reservaAmbienteId) ||
+                      a.nombre === reservaAmbiente ||
+                      a.codigo === reservaAmbiente,
+                  );
+                  const hayConflictoActual =
+                    ambSeleccionado &&
+                    estaAmbienteOcupadoEnFechas(
+                      ambSeleccionado,
+                      reservaEntrada,
+                      reservaSalida,
                     );
-                    if (ambObj) setReservaAmbienteId(ambObj.id);
-                    verificarYLimpiarPorFecha(reservaEntrada, reservaSalida);
-                  }}
-                  className="w-full bg-[#1E140C] border border-[#3D2817] rounded-xl px-3 py-2 text-xs text-[#F5EBDC]"
-                >
-                  {ambientes.map((a) => (
-                    <option
-                      key={a.id}
-                      value={a.nombre || `${a.codigo} ${a.tipo}`}
-                    >
-                      {a.nombre || `${a.codigo} ${a.tipo}`}
-                    </option>
-                  ))}
-                </select>
+
+                  return (
+                    <>
+                      <select
+                        value={
+                          hayConflictoActual && libresEnRango[0]
+                            ? libresEnRango[0].nombre || libresEnRango[0].codigo
+                            : reservaAmbiente
+                        }
+                        onChange={(e) => {
+                          const sel = e.target.value;
+                          setReservaAmbiente(sel);
+                          const ambObj = ambientes.find(
+                            (a) =>
+                              a.id === sel ||
+                              a.nombre === sel ||
+                              a.codigo === sel,
+                          );
+                          if (ambObj) setReservaAmbienteId(ambObj.id);
+                        }}
+                        className="w-full bg-[#1E140C] border border-[#3D2817] rounded-xl px-3 py-2 text-xs text-[#F5EBDC]"
+                      >
+                        {libresEnRango.length === 0 ? (
+                          <option value="">
+                            Sin habitaciones libres para estas fechas
+                          </option>
+                        ) : (
+                          libresEnRango.map((a) => (
+                            <option
+                              key={a.id}
+                              value={a.nombre || `${a.codigo} ${a.tipo}`}
+                            >
+                              {a.nombre || a.codigo} — {a.tipo} (Bs{" "}
+                              {a.tarifa_base})
+                            </option>
+                          ))
+                        )}
+                      </select>
+
+                      {(hayConflictoActual ||
+                        libresEnRango.length === 0 ||
+                        ocupadasEnRango.length > 0) && (
+                        <div className="mt-2 p-2.5 rounded-xl bg-rose-950/60 border border-rose-500/60 text-rose-300 text-[11px] space-y-1">
+                          {libresEnRango.length === 0 ? (
+                            <p className="font-bold text-rose-400">
+                              No hay ninguna habitación libre del{" "}
+                              {reservaEntrada} al {reservaSalida}. Cambia las
+                              fechas.
+                            </p>
+                          ) : (
+                            <>
+                              <p className="font-bold text-rose-400">
+                                Ocupadas en estas fechas (
+                                {ocupadasEnRango.length}):
+                              </p>
+                              <p>
+                                {ocupadasEnRango
+                                  .map(
+                                    (o) =>
+                                      `${o.nombre || o.codigo} (${o.tipo})`,
+                                  )
+                                  .join(", ")}{" "}
+                                ya tienen reserva del {reservaEntrada} al{" "}
+                                {reservaSalida}. En la lista de arriba solo se
+                                muestran las libres.
+                              </p>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
 
                 {/* PRÓXIMAS RESERVAS REGISTRADAS (Sin filas duplicadas) */}
                 {(() => {
@@ -6338,6 +7109,50 @@ export default function AdminDashboard({
                 </p>
               </div>
 
+              {showCheckInModal.saldoPendiente > 0 && (
+                <div className="p-3 rounded-xl bg-[#1E140C] border border-[#5A3418] space-y-2.5">
+                  <label className="block text-[#E0A526] font-bold text-xs">
+                    Cobro al momento del Check-in (Bs{" "}
+                    {showCheckInModal.saldoPendiente})
+                  </label>
+                  <select
+                    value={formCheckInPago}
+                    onChange={(e) => setFormCheckInPago(e.target.value as any)}
+                    className="w-full bg-[#24170E] border border-[#3D2817] rounded-xl px-3 py-2 text-xs text-[#F5EBDC] outline-none"
+                  >
+                    <option value="pendiente">
+                      Dejar pago pendiente hasta el Check-out
+                    </option>
+                    <option value="Efectivo">
+                      Confirmar pago en Efectivo ahora
+                    </option>
+                    <option value="Pago QR (Presencial)">
+                      Confirmar pago QR ahora
+                    </option>
+                  </select>
+
+                  {formCheckInPago === "Pago QR (Presencial)" && (
+                    <div className="space-y-1">
+                      <label className="block text-[11px] text-[#C9B096]">
+                        Foto de comprobante QR:
+                      </label>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => {
+                          if (e.target.files && e.target.files[0]) {
+                            setFormCheckInComprobante(
+                              URL.createObjectURL(e.target.files[0]),
+                            );
+                          }
+                        }}
+                        className="text-xs text-[#C9B096]"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div>
                 <label className="block text-[#C9B096] mb-1 font-semibold">
                   Observaciones de ingreso (opcional)
@@ -6364,13 +7179,25 @@ export default function AdminDashboard({
                   const check = showCheckInModal;
                   const docFinal =
                     formCheckInDoc.trim() || check.documento || "Sin doc";
+                  const pagoConfirmadoAhora =
+                    check.saldoPendiente > 0 && formCheckInPago !== "pendiente";
+                  const saldoFinal = pagoConfirmadoAhora
+                    ? 0
+                    : check.saldoPendiente;
 
-                  // 1. Actualizar reserva a en_curso
+                  // 1. Actualizar reserva a en_curso (y pagada si pagó ahora)
                   if (check.reservaId) {
                     setReservas((prev) =>
                       prev.map((r) =>
                         r.id === check.reservaId
-                          ? { ...r, estado: "en_curso", documento: docFinal }
+                          ? {
+                              ...r,
+                              estado: "en_curso",
+                              documento: docFinal,
+                              estadoPago: pagoConfirmadoAhora
+                                ? "confirmada"
+                                : r.estadoPago,
+                            }
                           : r,
                       ),
                     );
@@ -6387,10 +7214,47 @@ export default function AdminDashboard({
                     fechaEntrada: check.fechaEntrada,
                     fechaSalida: check.fechaSalida,
                     personas: 1,
-                    saldoPendiente: check.saldoPendiente,
+                    saldoPendiente: saldoFinal,
                     estado: "en_curso",
                     fotocopiaRecibida: formCheckInFotocopia,
                   };
+
+                  // Si pagó en Check-in, registrar automáticamente en Control de Caja
+                  if (pagoConfirmadoAhora) {
+                    const ambObj = ambientes.find(
+                      (a) =>
+                        a.codigo === check.ambienteCodigo ||
+                        a.nombre === check.ambienteCodigo,
+                    );
+                    const nombreHab = ambObj?.nombre || check.ambienteCodigo;
+                    const hoyCajaStr = new Date().toISOString().split("T")[0];
+                    const movIngreso: MovimientoCaja = {
+                      id: `c-${Date.now()}`,
+                      tipo: "ingreso",
+                      fecha: hoyCajaStr,
+                      categoria: "Hospedaje",
+                      detalle: `${nombreHab} - ${check.huespedNombre}`,
+                      monto: check.saldoPendiente,
+                      metodo: formCheckInPago,
+                      comprobanteUrl: formCheckInComprobante || undefined,
+                      estadiaVinculada: check.reservaId || nuevaEstadia.id,
+                    };
+                    setCajaMovimientos((prev) => [movIngreso, ...prev]);
+                    try {
+                      await supabase.from("movimientos_caja").insert({
+                        tipo: "ingreso",
+                        fecha: hoyCajaStr,
+                        categoria: "Hospedaje",
+                        detalle: movIngreso.detalle,
+                        monto: movIngreso.monto,
+                        metodo: movIngreso.metodo,
+                        comprobante_url: formCheckInComprobante || null,
+                        estadia_vinculada: check.reservaId || nuevaEstadia.id,
+                      });
+                    } catch (e) {
+                      console.warn(e);
+                    }
+                  }
 
                   setEstadias((prev) => [
                     nuevaEstadia,
@@ -6456,16 +7320,18 @@ export default function AdminDashboard({
                     if (check.reservaId) {
                       await supabase
                         .from("reservas")
-                        .update({ estado: "en_curso", documento: docFinal })
+                        .update({
+                          estado: "en_curso",
+                          documento: docFinal,
+                          ...(pagoConfirmadoAhora
+                            ? { estado_pago: "confirmada" }
+                            : {}),
+                        })
                         .eq("id", check.reservaId);
                     }
                     await supabase
                       .from("ambientes")
-                      .update({
-                        estado: "ocupada",
-                        huesped_actual: check.huespedNombre,
-                        codigo_estadia: nuevaEstadia.codigoEstadia,
-                      })
+                      .update({ estado: "ocupada" })
                       .or(
                         `codigo.eq.${check.ambienteCodigo},nombre.eq.${check.ambienteCodigo}`,
                       );
@@ -6555,8 +7421,172 @@ export default function AdminDashboard({
                 </span>
               </label>
 
+              {checkoutErrorPago && !estaEstadiaPagada(showCheckOutWarning) && (
+                <div className="p-3.5 rounded-xl bg-rose-950/70 border border-rose-500 text-rose-200 space-y-2.5">
+                  <p className="font-bold text-rose-400 text-xs">
+                    Pago pendiente detectado
+                  </p>
+                  <p className="text-[11px]">
+                    No se encontró ningún pago confirmado en Caja ni en la
+                    reserva para{" "}
+                    <strong>{showCheckOutWarning.ambienteCodigo}</strong>. Debes
+                    registrar el pago antes de completar el Check-out.
+                  </p>
+                  {!mostrarPagoEnCheckout && (
+                    <button
+                      type="button"
+                      onClick={() => setMostrarPagoEnCheckout(true)}
+                      className="px-4 py-2 rounded-xl bg-[#E0A526] hover:bg-[#F28C38] text-[#1E140C] font-bold text-xs shadow cursor-pointer"
+                    >
+                      Pagar reserva / estadía
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {mostrarPagoEnCheckout && (
+                <div className="p-3.5 rounded-xl bg-[#1E140C] border border-[#E0A526]/60 space-y-3">
+                  <p className="text-xs font-bold text-[#E0A526]">
+                    Registrar pago para liberar Check-out
+                  </p>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] text-[#C9B096] mb-1">
+                        Monto (Bs) *
+                      </label>
+                      <input
+                        type="number"
+                        value={formCheckoutMonto}
+                        onChange={(e) => setFormCheckoutMonto(e.target.value)}
+                        className="w-full bg-[#24170E] border border-[#3D2817] rounded-xl px-3 py-1.5 text-xs text-white outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#C9B096] mb-1">
+                        Método *
+                      </label>
+                      <select
+                        value={formCheckoutMetodo}
+                        onChange={(e) =>
+                          setFormCheckoutMetodo(e.target.value as any)
+                        }
+                        className="w-full bg-[#24170E] border border-[#3D2817] rounded-xl px-3 py-1.5 text-xs text-[#E0A526] outline-none"
+                      >
+                        <option value="Efectivo">Efectivo</option>
+                        <option value="Pago QR (Presencial)">Pago QR</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {formCheckoutMetodo === "Pago QR (Presencial)" && (
+                    <div>
+                      <label className="block text-[11px] text-[#C9B096] mb-1">
+                        Foto de comprobante QR *
+                      </label>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => {
+                          if (e.target.files && e.target.files[0]) {
+                            setFormCheckoutComprobante(
+                              URL.createObjectURL(e.target.files[0]),
+                            );
+                          }
+                        }}
+                        className="text-xs text-[#C9B096]"
+                      />
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const est = showCheckOutWarning;
+                      const montoNum = parseFloat(formCheckoutMonto) || 0;
+                      if (montoNum <= 0) {
+                        mostrarNotificacion(
+                          "Ingresa un monto válido para el pago.",
+                        );
+                        return;
+                      }
+                      const resVinc = encontrarReservaDeEstadia(est);
+                      const ambObj = ambientes.find(
+                        (a) =>
+                          a.codigo === est.ambienteCodigo ||
+                          a.nombre === est.ambienteCodigo,
+                      );
+                      const nombreHab = ambObj?.nombre || est.ambienteCodigo;
+                      const hoyStr = new Date().toISOString().split("T")[0];
+
+                      const nuevoIng: MovimientoCaja = {
+                        id: `c-${Date.now()}`,
+                        tipo: "ingreso",
+                        fecha: hoyStr,
+                        categoria: "Hospedaje",
+                        detalle: `${nombreHab} - ${est.huespedNombre}`,
+                        monto: montoNum,
+                        metodo: formCheckoutMetodo,
+                        comprobanteUrl: formCheckoutComprobante || undefined,
+                        estadiaVinculada: resVinc?.id || est.id,
+                      };
+
+                      setCajaMovimientos((prev) => [nuevoIng, ...prev]);
+                      setEstadias((prev) =>
+                        prev.map((x) =>
+                          x.id === est.id ? { ...x, saldoPendiente: 0 } : x,
+                        ),
+                      );
+                      setShowCheckOutWarning({ ...est, saldoPendiente: 0 });
+                      if (resVinc) {
+                        setReservas((prev) =>
+                          prev.map((r) =>
+                            r.id === resVinc.id
+                              ? { ...r, estadoPago: "confirmada" }
+                              : r,
+                          ),
+                        );
+                      }
+
+                      setCheckoutErrorPago(false);
+                      setMostrarPagoEnCheckout(false);
+                      mostrarNotificacion(
+                        `✓ Pago de Bs ${montoNum} registrado en Caja para ${nombreHab}. Ya puedes confirmar el Check-out.`,
+                      );
+
+                      try {
+                        await supabase.from("movimientos_caja").insert({
+                          tipo: "ingreso",
+                          fecha: hoyStr,
+                          categoria: "Hospedaje",
+                          detalle: nuevoIng.detalle,
+                          monto: montoNum,
+                          metodo: formCheckoutMetodo,
+                          comprobante_url: formCheckoutComprobante || null,
+                          estadia_vinculada: resVinc?.id || est.id,
+                        });
+                        await supabase
+                          .from("estadias")
+                          .update({ saldo_pendiente: 0 })
+                          .eq("id", est.id);
+                        if (resVinc) {
+                          await supabase
+                            .from("reservas")
+                            .update({ estado_pago: "confirmada" })
+                            .eq("id", resVinc.id);
+                        }
+                      } catch (err) {
+                        console.warn(err);
+                      }
+                    }}
+                    className="w-full py-2 rounded-xl bg-[#2F7D4F] hover:bg-[#389960] text-white font-bold text-xs shadow cursor-pointer"
+                  >
+                    ✓ Confirmar Pago y Registrar en Caja
+                  </button>
+                </div>
+              )}
+
               <div className="p-3 rounded-xl bg-[#2D1E12] border border-[#5A3418] text-[11px] text-[#6DB7D9]">
-                ⚡ Al confirmar la salida, la habitación{" "}
+                Al confirmar la salida, la habitación{" "}
                 {showCheckOutWarning.ambienteCodigo} pasará automáticamente a
                 estado <strong>EN LIMPIEZA</strong> y se creará la orden de
                 preparación.
@@ -6573,6 +7603,13 @@ export default function AdminDashboard({
               <button
                 onClick={async () => {
                   const est = showCheckOutWarning;
+                  if (!estaEstadiaPagada(est)) {
+                    setCheckoutErrorPago(true);
+                    mostrarNotificacion(
+                      "No se puede confirmar Check-out: la reserva/estadía no tiene pago confirmado.",
+                    );
+                    return;
+                  }
 
                   // 1. Finalizar estadía
                   setEstadias((prev) =>
@@ -6644,11 +7681,7 @@ export default function AdminDashboard({
                       .eq("id", est.id);
                     await supabase
                       .from("ambientes")
-                      .update({
-                        estado: "limpieza",
-                        huesped_actual: null,
-                        codigo_estadia: null,
-                      })
+                      .update({ estado: "limpieza" })
                       .or(
                         `codigo.eq.${est.ambienteCodigo},nombre.eq.${est.ambienteCodigo}`,
                       );
@@ -6666,6 +7699,440 @@ export default function AdminDashboard({
                 className="px-5 py-2.5 rounded-xl bg-[#C2570C] hover:bg-[#E0A526] hover:text-[#1E140C] text-white font-bold text-xs shadow cursor-pointer"
               >
                 ✓ Confirmar Salida y Enviar a Limpieza
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 17. MODAL NUEVA ESTADÍA DIRECTA (SIN RESERVA PREVIA) */}
+      {showNuevaEstadiaModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="w-full max-w-md bg-[#24170E] border border-[#5A3418] rounded-3xl p-6 text-[#F5EBDC] space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-[#3D2817] pb-3">
+              <h3 className="font-['Young_Serif',serif] text-2xl text-[#E0A526]">
+                Nueva estadía directa
+              </h3>
+              <button
+                onClick={() => setShowNuevaEstadiaModal(false)}
+                className="text-[#C9B096] hover:text-white cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block text-[#C9B096] mb-1 font-semibold">
+                  Habitación libre *
+                </label>
+                {(() => {
+                  const libresEst = ambientes.filter(
+                    (a) =>
+                      a.estado === "disponible" &&
+                      !estaAmbienteOcupadoEnFechas(
+                        a,
+                        estDirectaEntrada,
+                        estDirectaSalida,
+                      ),
+                  );
+                  return (
+                    <select
+                      value={estDirectaAmbienteId}
+                      onChange={(e) => {
+                        const idSel = e.target.value;
+                        setEstDirectaAmbienteId(idSel);
+                        const ambObj = ambientes.find((a) => a.id === idSel);
+                        if (ambObj) {
+                          const noches = Math.max(
+                            1,
+                            Math.round(
+                              (new Date(
+                                estDirectaSalida + "T00:00:00",
+                              ).getTime() -
+                                new Date(
+                                  estDirectaEntrada + "T00:00:00",
+                                ).getTime()) /
+                                86400000,
+                            ),
+                          );
+                          setEstDirectaMonto(
+                            String(noches * ambObj.tarifa_base),
+                          );
+                        }
+                      }}
+                      className="w-full bg-[#1E140C] border border-[#3D2817] rounded-xl px-3 py-2 text-xs text-[#F5EBDC]"
+                    >
+                      {libresEst.length === 0 ? (
+                        <option value="">No hay habitaciones libres</option>
+                      ) : (
+                        libresEst.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.nombre || a.codigo} — {a.tipo} (Bs{" "}
+                            {a.tarifa_base})
+                          </option>
+                        ))
+                      )}
+                    </select>
+                  );
+                })()}
+              </div>
+
+              <div>
+                <label className="block text-[#C9B096] mb-1 font-semibold">
+                  Elegir huésped registrado (opcional):
+                </label>
+                <select
+                  onChange={(e) => {
+                    const h = huespedes.find((x) => x.id === e.target.value);
+                    if (h) {
+                      setEstDirectaHuesped(h.nombre);
+                      setEstDirectaDoc(h.documento);
+                      setEstDirectaTel(h.contacto);
+                    }
+                  }}
+                  className="w-full bg-[#1E140C] border border-[#3D2817] rounded-xl px-3 py-2 text-xs text-[#E0A526] outline-none"
+                >
+                  <option value="">
+                    — Seleccionar existente o escribir nuevo —
+                  </option>
+                  {huespedes.map((h) => (
+                    <option key={h.id} value={h.id}>
+                      {h.nombre} · CI: {h.documento}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[#C9B096] mb-1 font-semibold">
+                  Nombre completo del huésped *
+                </label>
+                <input
+                  type="text"
+                  value={estDirectaHuesped}
+                  onChange={(e) => setEstDirectaHuesped(e.target.value)}
+                  placeholder="Ej. María López"
+                  className="w-full bg-[#1E140C] border border-[#3D2817] rounded-xl px-3 py-2 text-xs text-white"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[#C9B096] mb-1 font-semibold">
+                    Carnet / Documento (CI) *
+                  </label>
+                  <input
+                    type="text"
+                    value={estDirectaDoc}
+                    onChange={(e) => setEstDirectaDoc(e.target.value)}
+                    placeholder="Ej. 5849201 TJ"
+                    className="w-full bg-[#1E140C] border border-[#3D2817] rounded-xl px-3 py-2 text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[#C9B096] mb-1 font-semibold">
+                    Teléfono / WhatsApp
+                  </label>
+                  <input
+                    type="text"
+                    value={estDirectaTel}
+                    onChange={(e) => setEstDirectaTel(e.target.value)}
+                    placeholder="Ej. 71829304"
+                    className="w-full bg-[#1E140C] border border-[#3D2817] rounded-xl px-3 py-2 text-xs text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2.5">
+                <div>
+                  <label className="block text-[#C9B096] mb-1 font-semibold">
+                    Entrada *
+                  </label>
+                  <input
+                    type="date"
+                    value={estDirectaEntrada}
+                    onChange={(e) => setEstDirectaEntrada(e.target.value)}
+                    className="w-full bg-[#1E140C] border border-[#3D2817] rounded-xl px-2.5 py-2 text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[#C9B096] mb-1 font-semibold">
+                    Salida *
+                  </label>
+                  <input
+                    type="date"
+                    value={estDirectaSalida}
+                    onChange={(e) => setEstDirectaSalida(e.target.value)}
+                    className="w-full bg-[#1E140C] border border-[#3D2817] rounded-xl px-2.5 py-2 text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[#C9B096] mb-1 font-semibold">
+                    Personas
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={6}
+                    value={estDirectaPersonas}
+                    onChange={(e) =>
+                      setEstDirectaPersonas(Number(e.target.value))
+                    }
+                    className="w-full bg-[#1E140C] border border-[#3D2817] rounded-xl px-2.5 py-2 text-xs text-white"
+                  />
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2.5 p-3 bg-[#1E140C] rounded-xl border border-[#3D2817] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={estDirectaFotocopia}
+                  onChange={(e) => setEstDirectaFotocopia(e.target.checked)}
+                  className="w-4 h-4 accent-[#E0A526]"
+                />
+                <span className="text-xs font-semibold text-[#F5EBDC]">
+                  Fotocopia de Carnet recibida
+                </span>
+              </label>
+
+              <div className="p-3 rounded-xl bg-[#1E140C] border border-[#5A3418] space-y-2.5">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[#E0A526] mb-1 font-bold">
+                      Estado de pago *
+                    </label>
+                    <select
+                      value={estDirectaPago}
+                      onChange={(e) => setEstDirectaPago(e.target.value as any)}
+                      className="w-full bg-[#24170E] border border-[#3D2817] rounded-xl px-2.5 py-2 text-xs text-[#F5EBDC]"
+                    >
+                      <option value="pendiente">
+                        Pendiente hasta Check-out
+                      </option>
+                      <option value="Efectivo">
+                        Confirmar pago en Efectivo
+                      </option>
+                      <option value="Pago QR (Presencial)">
+                        Confirmar pago QR
+                      </option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[#C9B096] mb-1 font-semibold">
+                      Monto total (Bs)
+                    </label>
+                    <input
+                      type="number"
+                      value={estDirectaMonto}
+                      onChange={(e) => setEstDirectaMonto(e.target.value)}
+                      className="w-full bg-[#24170E] border border-[#3D2817] rounded-xl px-2.5 py-2 text-xs text-white"
+                    />
+                  </div>
+                </div>
+
+                {estDirectaPago === "Pago QR (Presencial)" && (
+                  <div>
+                    <label className="block text-[11px] text-[#C9B096] mb-1">
+                      Foto de comprobante QR:
+                    </label>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => {
+                        if (e.target.files && e.target.files[0]) {
+                          setEstDirectaComprobante(
+                            URL.createObjectURL(e.target.files[0]),
+                          );
+                        }
+                      }}
+                      className="text-xs text-[#C9B096]"
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#3D2817]">
+              <button
+                onClick={() => setShowNuevaEstadiaModal(false)}
+                className="px-4 py-2 rounded-xl bg-[#2D1E12] text-xs font-semibold text-[#C9B096] cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={async () => {
+                  if (!estDirectaHuesped.trim() || !estDirectaAmbienteId) {
+                    mostrarNotificacion(
+                      "Completa el nombre del huésped y selecciona una habitación libre.",
+                    );
+                    return;
+                  }
+                  const amb = ambientes.find(
+                    (a) => a.id === estDirectaAmbienteId,
+                  );
+                  if (!amb) return;
+
+                  const docFinal = estDirectaDoc.trim() || "Sin doc";
+                  const montoNum =
+                    parseFloat(estDirectaMonto) || amb.tarifa_base || 300;
+                  const pagada = estDirectaPago !== "pendiente";
+                  const nombreHab = amb.nombre || amb.codigo;
+                  const codigoEst = `AS-${Date.now().toString().slice(-4)}`;
+                  const estId = `est-${Date.now()}`;
+                  const resId = `res-dir-${Date.now()}`;
+
+                  const nuevaEst: Estadia = {
+                    id: estId,
+                    codigoEstadia: codigoEst,
+                    huespedNombre: estDirectaHuesped.trim(),
+                    documento: docFinal,
+                    contacto: estDirectaTel.trim() || "Sin teléfono",
+                    ambienteCodigo: nombreHab,
+                    fechaEntrada: estDirectaEntrada,
+                    fechaSalida: estDirectaSalida,
+                    personas: estDirectaPersonas || 1,
+                    saldoPendiente: pagada ? 0 : montoNum,
+                    estado: "en_curso",
+                    fotocopiaRecibida: estDirectaFotocopia,
+                  };
+
+                  const nuevaRes: Reserva = {
+                    id: resId,
+                    codigo: `RES-${amb.codigo}-${Date.now().toString().slice(-4)}`,
+                    ambienteId: amb.id,
+                    ambienteCodigo: nombreHab,
+                    huespedNombre: estDirectaHuesped.trim(),
+                    documento: docFinal,
+                    contacto: estDirectaTel.trim(),
+                    fechaEntrada: estDirectaEntrada,
+                    fechaSalida: estDirectaSalida,
+                    estado: "en_curso",
+                    estadoPago: pagada ? "confirmada" : "pendiente",
+                    montoTotal: montoNum,
+                  };
+
+                  setEstadias((prev) => [nuevaEst, ...prev]);
+                  setReservas((prev) => [nuevaRes, ...prev]);
+                  setAmbientes((prev) =>
+                    prev.map((a) =>
+                      a.id === amb.id
+                        ? {
+                            ...a,
+                            estado: "ocupada",
+                            huespedActual: estDirectaHuesped.trim(),
+                            codigoEstadia: codigoEst,
+                          }
+                        : a,
+                    ),
+                  );
+                  setHuespedes((prev) => {
+                    const ex = prev.find(
+                      (h) =>
+                        h.nombre.toLowerCase() ===
+                        estDirectaHuesped.trim().toLowerCase(),
+                    );
+                    if (ex) {
+                      return prev.map((h) =>
+                        h.id === ex.id
+                          ? {
+                              ...h,
+                              documento: docFinal,
+                              codigoEstadiaActiva: codigoEst,
+                              fotocopiaRecibida: estDirectaFotocopia,
+                            }
+                          : h,
+                      );
+                    }
+                    return [
+                      {
+                        id: `h-${Date.now()}`,
+                        codigo: `HU-${String(prev.length + 1).padStart(4, "0")}`,
+                        nombre: estDirectaHuesped.trim(),
+                        documento: docFinal,
+                        contacto: estDirectaTel.trim() || "Sin teléfono",
+                        estadiasTotal: 1,
+                        montoAcumulado: 0,
+                        codigoEstadiaActiva: codigoEst,
+                        fotocopiaRecibida: estDirectaFotocopia,
+                      },
+                      ...prev,
+                    ];
+                  });
+
+                  if (pagada) {
+                    const hoyCajaStr = new Date().toISOString().split("T")[0];
+                    const mov: MovimientoCaja = {
+                      id: `c-${Date.now()}`,
+                      tipo: "ingreso",
+                      fecha: hoyCajaStr,
+                      categoria: "Hospedaje",
+                      detalle: `${nombreHab} - ${estDirectaHuesped.trim()}`,
+                      monto: montoNum,
+                      metodo: estDirectaPago,
+                      comprobanteUrl: estDirectaComprobante || undefined,
+                      estadiaVinculada: resId,
+                    };
+                    setCajaMovimientos((prev) => [mov, ...prev]);
+                    try {
+                      await supabase.from("movimientos_caja").insert({
+                        tipo: "ingreso",
+                        fecha: hoyCajaStr,
+                        categoria: "Hospedaje",
+                        detalle: mov.detalle,
+                        monto: montoNum,
+                        metodo: mov.metodo,
+                        comprobante_url: estDirectaComprobante || null,
+                        estadia_vinculada: resId,
+                      });
+                    } catch (err) {
+                      console.warn(err);
+                    }
+                  }
+
+                  setShowNuevaEstadiaModal(false);
+                  mostrarNotificacion(
+                    `✓ Estadía directa iniciada para ${estDirectaHuesped.trim()} en ${nombreHab}.`,
+                  );
+
+                  try {
+                    await supabase
+                      .from("ambientes")
+                      .update({ estado: "ocupada" })
+                      .eq("id", amb.id);
+                    await supabase.from("estadias").insert({
+                      codigo_estadia: codigoEst,
+                      huesped_nombre: estDirectaHuesped.trim(),
+                      documento: docFinal,
+                      contacto: estDirectaTel.trim(),
+                      ambiente_codigo: nombreHab,
+                      fecha_entrada: estDirectaEntrada,
+                      fecha_salida: estDirectaSalida,
+                      personas: estDirectaPersonas || 1,
+                      saldo_pendiente: pagada ? 0 : montoNum,
+                      estado: "en_curso",
+                      fotocopia_recibida: estDirectaFotocopia,
+                    });
+                    await supabase.from("reservas").insert({
+                      codigo: nuevaRes.codigo,
+                      ambiente_id: amb.id,
+                      ambiente_codigo: nombreHab,
+                      huesped_nombre: estDirectaHuesped.trim(),
+                      documento: docFinal,
+                      contacto: estDirectaTel.trim(),
+                      fecha_entrada: estDirectaEntrada,
+                      fecha_salida: estDirectaSalida,
+                      estado: "en_curso",
+                      estado_pago: pagada ? "confirmada" : "pendiente",
+                      total: montoNum,
+                    });
+                  } catch (err) {
+                    console.warn(err);
+                  }
+                }}
+                className="px-5 py-2.5 rounded-xl bg-[#E0A526] hover:bg-[#F28C38] text-[#1E140C] font-bold text-xs shadow cursor-pointer"
+              >
+                ✓ Registrar Ingreso Directo
               </button>
             </div>
           </div>
