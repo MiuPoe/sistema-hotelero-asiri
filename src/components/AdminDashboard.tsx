@@ -190,7 +190,39 @@ function IconAtencion({ className = "w-5 h-5" }: { className?: string }) {
     </svg>
   );
 }
+function IconEdit({ className = "w-4 h-4" }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+      <path d="m15 5 4 4" />
+    </svg>
+  );
+}
 
+function IconSearch({ className = "w-4 h-4" }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <circle cx="11" cy="11" r="8" />
+      <line x1="21" y1="21" x2="16.65" y2="16.65" />
+    </svg>
+  );
+}
 // -------------------------------------------------------------
 // MODELOS
 // -------------------------------------------------------------
@@ -360,6 +392,12 @@ export default function AdminDashboard({
   // Filtros y Métricas Rápidas
   const [filtroAmbienteEstado, setFiltroAmbienteEstado] =
     useState<string>("todos");
+  // Estados de Búsqueda en tiempo real
+  const [busquedaAmbientes, setBusquedaAmbientes] = useState("");
+  const [busquedaHuespedes, setBusquedaHuespedes] = useState("");
+  const [busquedaReservas, setBusquedaReservas] = useState("");
+  const [busquedaUsuarios, setBusquedaUsuarios] = useState("");
+  const [busquedaAtencion, setBusquedaAtencion] = useState("");
   const solicitudesPendientes = solicitudes.filter(
     (s) => s.estado === "pendiente",
   ).length;
@@ -999,9 +1037,15 @@ export default function AdminDashboard({
   const saldoCaja = totalIngresos - totalEgresos;
 
   const ambientesFiltrados = ambientes.filter((a) => {
-    return (
-      filtroAmbienteEstado === "todos" || a.estado === filtroAmbienteEstado
-    );
+    const coincideEstado =
+      filtroAmbienteEstado === "todos" || a.estado === filtroAmbienteEstado;
+    const q = busquedaAmbientes.toLowerCase().trim();
+    const coincideBusq =
+      !q ||
+      a.codigo.toLowerCase().includes(q) ||
+      a.nombre.toLowerCase().includes(q) ||
+      a.tipo.toLowerCase().includes(q);
+    return coincideEstado && coincideBusq;
   });
 
   const handleGuardarReserva = async () => {
@@ -1654,7 +1698,7 @@ export default function AdminDashboard({
                 }`}
               >
                 <IconKey className="w-5 h-5 text-[#E0A526]" />
-                <span>Usuarios</span>
+                <span>Gestiónd de usuarios</span>
               </button>
             )}
 
@@ -1667,7 +1711,7 @@ export default function AdminDashboard({
               }`}
             >
               <IconAmbientes className="w-5 h-5 text-[#E0A526]" />
-              <span>Ambientes</span>
+              <span>Gestión de Ambientes</span>
             </button>
 
             <button
@@ -1680,7 +1724,7 @@ export default function AdminDashboard({
             >
               <div className="flex items-center gap-3">
                 <IconReservas className="w-5 h-5 text-[#E0A526]" />
-                <span>Reservas</span>
+                <span>Gestión de Reservas</span>
               </div>
               {solicitudesPendientes > 0 && (
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#E0A526] text-[#1E140C] shadow animate-pulse">
@@ -1699,7 +1743,7 @@ export default function AdminDashboard({
               }`}
             >
               <IconHuespedes className="w-5 h-5 text-[#E0A526]" />
-              <span>Huéspedes</span>
+              <span>Gestión de Huéspedes</span>
             </button>
 
             <button
@@ -1711,7 +1755,7 @@ export default function AdminDashboard({
               }`}
             >
               <IconCheckInOut className="w-5 h-5 text-[#E0A526]" />
-              <span>Check-in / Check-out</span>
+              <span>Registro de estadías</span>
             </button>
 
             <button
@@ -1723,7 +1767,7 @@ export default function AdminDashboard({
               }`}
             >
               <IconCaja className="w-5 h-5 text-[#E0A526]" />
-              <span>Caja y pagos</span>
+              <span>Control de</span>
             </button>
 
             <button
@@ -1735,7 +1779,7 @@ export default function AdminDashboard({
               }`}
             >
               <IconLimpieza className="w-5 h-5 text-[#E0A526]" />
-              <span>Limpieza</span>
+              <span>Gestión de limpieza</span>
             </button>
 
             <button
@@ -1996,7 +2040,7 @@ export default function AdminDashboard({
                     }}
                     className="px-4 py-2.5 rounded-xl bg-[#2D1E12] hover:bg-[#3D2817] border border-[#5A3418] text-[#E0A526] font-bold text-xs shadow flex items-center gap-1.5 cursor-pointer"
                   >
-                    <span>✏️ Modificar Ambiente</span>
+                    <span> Modificar Ambiente</span>
                   </button>
 
                   <button
@@ -2015,7 +2059,25 @@ export default function AdminDashboard({
                   </button>
                 </div>
               </div>
-
+              {/* Barra de Búsqueda de Ambientes */}
+              <div className="relative w-full sm:w-72">
+                <IconSearch className="w-4 h-4 text-[#C9B096] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={busquedaAmbientes}
+                  onChange={(e) => setBusquedaAmbientes(e.target.value)}
+                  placeholder="Buscar ambiente por código o tipo..."
+                  className="w-full bg-[#1E140C] border border-[#3D2817] focus:border-[#E0A526] rounded-xl pl-9 pr-7 py-2 text-xs text-white outline-none placeholder-[#C9B096]/60 shadow-inner"
+                />
+                {busquedaAmbientes && (
+                  <button
+                    onClick={() => setBusquedaAmbientes("")}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-[#C9B096] hover:text-white cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
               {/* Filtros */}
               <div className="flex flex-wrap items-center gap-2.5">
                 <span className="text-xs text-[#C9B096]">Filtrar por:</span>
@@ -2321,7 +2383,7 @@ export default function AdminDashboard({
                     }}
                     className="px-4 py-2 rounded-xl bg-[#2D1E12] hover:bg-[#3D2817] border border-[#5A3418] text-[#E0A526] font-bold text-xs shadow flex items-center gap-1.5 cursor-pointer"
                   >
-                    <span>✏️ Modificar Reserva</span>
+                    <span> Modificar Reserva</span>
                   </button>
 
                   <button
@@ -2878,7 +2940,7 @@ export default function AdminDashboard({
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <h2 className="font-['Young_Serif',serif] text-3xl text-[#F5EBDC]">
-                    Huéspedes
+                    Gestión de huéspedes
                   </h2>
                   <p className="text-sm text-[#C9B096] mt-0.5">
                     Directorio de huéspedes, códigos HU- y control de fotocopias
@@ -2904,7 +2966,7 @@ export default function AdminDashboard({
                     }}
                     className="px-4 py-2.5 rounded-xl bg-[#2D1E12] hover:bg-[#3D2817] border border-[#5A3418] text-[#E0A526] font-bold text-xs shadow flex items-center gap-1.5 cursor-pointer"
                   >
-                    <span>✏️ Modificar Huésped</span>
+                    <span>Modificar Huésped</span>
                   </button>
 
                   <button
@@ -2921,6 +2983,17 @@ export default function AdminDashboard({
                     <span>+ Nuevo Huésped</span>
                   </button>
                 </div>
+              </div>
+
+              {/* Barra de búsqueda de huéspedes */}
+              <div>
+                <input
+                  type="text"
+                  value={busquedaHuespedes}
+                  onChange={(e) => setBusquedaHuespedes(e.target.value)}
+                  placeholder="Buscar huésped por nombre, carnet (CI), código HU- o correo..."
+                  className="bg-[#24170E] border border-[#3D2817] rounded-xl px-4 py-2.5 text-xs text-white placeholder-[#8C705F] outline-none focus:border-[#E0A526] w-full sm:w-96"
+                />
               </div>
 
               <div className="rounded-2xl border border-[#3D2817] bg-[#24170E] overflow-hidden shadow-xl">
@@ -2945,85 +3018,112 @@ export default function AdminDashboard({
                     </tr>
                   </thead>
                   <tbody>
-                    {huespedes.map((h) => (
-                      <tr
-                        key={h.id}
-                        className="border-b border-[#3D2817] hover:bg-[#2D1E12]/50"
-                      >
-                        <td className="p-3.5 font-bold text-[#E0A526]">
-                          {h.codigo}
-                        </td>
-                        <td className="p-3.5 font-medium text-white">
-                          {h.nombre}
-                        </td>
-                        <td className="p-3.5 text-[#F5EBDC]">{h.documento}</td>
-                        <td className="p-3.5 text-[#C9B096]">
-                          {h.email || "—"}
-                        </td>
-                        <td className="p-3.5 text-[#C9B096]">{h.contacto}</td>
-                        <td className="p-3.5 text-[#F5EBDC]">
-                          {h.estadiasTotal} visita
-                          {h.estadiasTotal > 1 ? "s" : ""}
-                        </td>
-                        <td className="p-3.5">
-                          {h.codigoEstadiaActiva ? (
-                            <span className="px-2 py-0.5 rounded bg-[#E0A526]/20 text-[#E0A526] border border-[#E0A526]/40 font-mono text-[11px] font-bold">
-                              {h.codigoEstadiaActiva}
-                            </span>
-                          ) : (
-                            <span className="text-[#6E5644] text-[11px]">
-                              Sin estadía activa
-                            </span>
-                          )}
-                        </td>
-                        <td className="p-3.5">
-                          {h.fotocopiaRecibida ? (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#2F7D4F]/20 text-[#5FD08E] border border-[#2F7D4F]">
-                              ✓ Recibida
-                            </span>
-                          ) : (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#96690F]/20 text-[#F0C14B] border border-[#96690F]">
-                              Pendiente
-                            </span>
-                          )}
-                        </td>
-                        <td className="p-3.5 text-right space-x-1.5 whitespace-nowrap">
-                          <button
-                            onClick={() => setHuespedHistorial(h)}
-                            className="px-2.5 py-1 rounded-lg bg-[#2D1E12] border border-[#5A3418] text-[#F5EBDC] hover:bg-[#3D2817] text-[11px] cursor-pointer"
+                    {huespedes
+                      .filter((h) => {
+                        const q = busquedaHuespedes.trim().toLowerCase();
+                        if (!q) return true;
+                        return (
+                          h.nombre.toLowerCase().includes(q) ||
+                          h.documento.toLowerCase().includes(q) ||
+                          h.codigo.toLowerCase().includes(q) ||
+                          (h.email && h.email.toLowerCase().includes(q)) ||
+                          (h.contacto && h.contacto.toLowerCase().includes(q))
+                        );
+                      })
+                      .map((h) => {
+                        const totalVisitas = estadias.filter(
+                          (e) =>
+                            (h.nombre &&
+                              e.huespedNombre
+                                .toLowerCase()
+                                .includes(h.nombre.toLowerCase())) ||
+                            (h.documento && e.documento === h.documento),
+                        ).length;
+
+                        return (
+                          <tr
+                            key={h.id}
+                            className="border-b border-[#3D2817] hover:bg-[#2D1E12]/50"
                           >
-                            Historial
-                          </button>
-                          <button
-                            onClick={async () => {
-                              if (
-                                confirm(
-                                  `¿Estás seguro de que deseas eliminar permanentemente al huésped ${h.nombre}?`,
-                                )
-                              ) {
-                                setHuespedes(
-                                  huespedes.filter((x) => x.id !== h.id),
-                                );
-                                mostrarNotificacion(
-                                  `Huésped ${h.nombre} eliminado.`,
-                                );
-                                try {
-                                  await supabase
-                                    .from("huespedes")
-                                    .delete()
-                                    .eq("id", h.id);
-                                } catch (e) {
-                                  console.warn(e);
-                                }
-                              }
-                            }}
-                            className="px-2 py-1 rounded-lg bg-[#2D1E12] border border-[#5A3418] hover:bg-rose-950/40 text-rose-400 font-semibold text-[11px] cursor-pointer"
-                          >
-                            ✕ Eliminar
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
+                            <td className="p-3.5 font-bold text-[#E0A526]">
+                              {h.codigo}
+                            </td>
+                            <td className="p-3.5 font-medium text-white">
+                              {h.nombre}
+                            </td>
+                            <td className="p-3.5 text-[#F5EBDC]">
+                              {h.documento}
+                            </td>
+                            <td className="p-3.5 text-[#C9B096]">
+                              {h.email || "—"}
+                            </td>
+                            <td className="p-3.5 text-[#C9B096]">
+                              {h.contacto}
+                            </td>
+                            <td className="p-3.5 text-[#F5EBDC]">
+                              {totalVisitas}{" "}
+                              {totalVisitas === 1 ? "visita" : "visitas"}
+                            </td>
+                            <td className="p-3.5">
+                              {h.codigoEstadiaActiva ? (
+                                <span className="px-2 py-0.5 rounded bg-[#E0A526]/20 text-[#E0A526] border border-[#E0A526]/40 font-mono text-[11px] font-bold">
+                                  {h.codigoEstadiaActiva}
+                                </span>
+                              ) : (
+                                <span className="text-[#6E5644] text-[11px]">
+                                  Sin estadía activa
+                                </span>
+                              )}
+                            </td>
+                            <td className="p-3.5">
+                              {h.fotocopiaRecibida ? (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#2F7D4F]/20 text-[#5FD08E] border border-[#2F7D4F]">
+                                  ✓ Recibida
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#96690F]/20 text-[#F0C14B] border border-[#96690F]">
+                                  Pendiente
+                                </span>
+                              )}
+                            </td>
+                            <td className="p-3.5 text-right space-x-1.5 whitespace-nowrap">
+                              <button
+                                onClick={() => setHuespedHistorial(h)}
+                                className="px-2.5 py-1 rounded-lg bg-[#2D1E12] border border-[#5A3418] text-[#F5EBDC] hover:bg-[#3D2817] text-[11px] cursor-pointer"
+                              >
+                                Historial
+                              </button>
+                              <button
+                                onClick={async () => {
+                                  if (
+                                    confirm(
+                                      `¿Estás seguro de que deseas eliminar permanentemente al huésped ${h.nombre}?`,
+                                    )
+                                  ) {
+                                    setHuespedes(
+                                      huespedes.filter((x) => x.id !== h.id),
+                                    );
+                                    mostrarNotificacion(
+                                      `Huésped ${h.nombre} eliminado.`,
+                                    );
+                                    try {
+                                      await supabase
+                                        .from("huespedes")
+                                        .delete()
+                                        .eq("id", h.id);
+                                    } catch (e) {
+                                      console.warn(e);
+                                    }
+                                  }
+                                }}
+                                className="px-2 py-1 rounded-lg bg-[#2D1E12] border border-[#5A3418] hover:bg-rose-950/40 text-rose-400 font-semibold text-[11px] cursor-pointer"
+                              >
+                                ✕ Eliminar
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
                   </tbody>
                 </table>
               </div>
@@ -3257,7 +3357,7 @@ export default function AdminDashboard({
                     }}
                     className="px-4 py-2.5 rounded-xl bg-[#2D1E12] hover:bg-[#3D2817] border border-[#5A3418] text-[#E0A526] font-bold text-xs shadow flex items-center gap-1.5 cursor-pointer"
                   >
-                    <span>✏️ Modificar Personal</span>
+                    <span> Modificar Personal</span>
                   </button>
 
                   <button
@@ -3267,6 +3367,25 @@ export default function AdminDashboard({
                     + Añadir Nuevo Personal
                   </button>
                 </div>
+              </div>
+
+              <div className="relative w-full sm:w-80 mb-3">
+                <IconSearch className="w-4 h-4 text-[#C9B096] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={busquedaUsuarios}
+                  onChange={(e) => setBusquedaUsuarios(e.target.value)}
+                  placeholder="Buscar usuario por nombre, email, rol..."
+                  className="w-full bg-[#1E140C] border border-[#3D2817] focus:border-[#E0A526] rounded-xl pl-9 pr-7 py-2 text-xs text-white outline-none placeholder-[#C9B096]/60 shadow-inner"
+                />
+                {busquedaUsuarios && (
+                  <button
+                    onClick={() => setBusquedaUsuarios("")}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-[#C9B096] hover:text-white cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                )}
               </div>
 
               <div className="rounded-2xl border border-[#3D2817] bg-[#24170E] overflow-hidden shadow-xl">
@@ -3285,68 +3404,78 @@ export default function AdminDashboard({
                     </tr>
                   </thead>
                   <tbody>
-                    {personal.map((p) => (
-                      <tr
-                        key={p.id}
-                        className="border-b border-[#3D2817] hover:bg-[#2D1E12]/50"
-                      >
-                        <td className="p-3.5 font-bold text-white">
-                          {p.nombre}
-                        </td>
-                        <td className="p-3.5 text-[#C9B096]">{p.email}</td>
-                        <td className="p-3.5">
-                          <span
-                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
-                              p.rol === "administrador"
-                                ? "bg-[#E0A526]/20 text-[#E0A526] border-[#E0A526]"
-                                : p.rol === "recepcionista"
-                                  ? "bg-[#2F7D4F]/20 text-[#5FD08E] border-[#2F7D4F]"
-                                  : "bg-[#2D6F8E]/20 text-[#6DB7D9] border-[#2D6F8E]"
-                            }`}
-                          >
-                            {p.rol.toUpperCase()}
-                          </span>
-                        </td>
-                        <td className="p-3.5">
-                          {p.activo ? (
-                            <span className="text-[#5FD08E] font-semibold">
-                              ✓ Activo
+                    {personal
+                      .filter((p) => {
+                        const q = busquedaUsuarios.toLowerCase().trim();
+                        return (
+                          !q ||
+                          p.nombre.toLowerCase().includes(q) ||
+                          p.email.toLowerCase().includes(q) ||
+                          p.rol.toLowerCase().includes(q)
+                        );
+                      })
+                      .map((p) => (
+                        <tr
+                          key={p.id}
+                          className="border-b border-[#3D2817] hover:bg-[#2D1E12]/50"
+                        >
+                          <td className="p-3.5 font-bold text-white">
+                            {p.nombre}
+                          </td>
+                          <td className="p-3.5 text-[#C9B096]">{p.email}</td>
+                          <td className="p-3.5">
+                            <span
+                              className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                                p.rol === "administrador"
+                                  ? "bg-[#E0A526]/20 text-[#E0A526] border-[#E0A526]"
+                                  : p.rol === "recepcionista"
+                                    ? "bg-[#2F7D4F]/20 text-[#5FD08E] border-[#2F7D4F]"
+                                    : "bg-[#2D6F8E]/20 text-[#6DB7D9] border-[#2D6F8E]"
+                              }`}
+                            >
+                              {p.rol.toUpperCase()}
                             </span>
-                          ) : (
-                            <span className="text-[#6E5644]">Inactivo</span>
-                          )}
-                        </td>
-                        <td className="p-3.5 text-right space-x-1.5 whitespace-nowrap">
-                          <button
-                            onClick={async () => {
-                              if (
-                                confirm(
-                                  `¿Estás seguro de que deseas eliminar al usuario ${p.nombre}?`,
-                                )
-                              ) {
-                                setPersonal(
-                                  personal.filter((x) => x.id !== p.id),
-                                );
-                                mostrarNotificacion(
-                                  `Usuario ${p.nombre} eliminado.`,
-                                );
-                                try {
-                                  await supabase
-                                    .from("perfiles")
-                                    .delete()
-                                    .eq("id", p.id);
-                                } catch (e) {
-                                  console.warn(e);
+                          </td>
+                          <td className="p-3.5">
+                            {p.activo ? (
+                              <span className="text-[#5FD08E] font-semibold">
+                                ✓ Activo
+                              </span>
+                            ) : (
+                              <span className="text-[#6E5644]">Inactivo</span>
+                            )}
+                          </td>
+                          <td className="p-3.5 text-right space-x-1.5 whitespace-nowrap">
+                            <button
+                              onClick={async () => {
+                                if (
+                                  confirm(
+                                    `¿Estás seguro de que deseas eliminar al usuario ${p.nombre}?`,
+                                  )
+                                ) {
+                                  setPersonal(
+                                    personal.filter((x) => x.id !== p.id),
+                                  );
+                                  mostrarNotificacion(
+                                    `Usuario ${p.nombre} eliminado.`,
+                                  );
+                                  try {
+                                    await supabase
+                                      .from("perfiles")
+                                      .delete()
+                                      .eq("id", p.id);
+                                  } catch (e) {
+                                    console.warn(e);
+                                  }
                                 }
-                              }
-                            }}
-                            className="px-2.5 py-1 rounded-lg bg-[#2D1E12] border border-[#5A3418] hover:bg-rose-950/40 text-rose-400 font-semibold text-[11px] cursor-pointer"
-                          >
-                            ✕ Eliminar
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-[#2D1E12] border border-[#5A3418] hover:bg-rose-950/40 text-rose-400 font-semibold text-[11px] cursor-pointer"
+                            >
+                              ✕ Eliminar
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
                   </tbody>
                 </table>
               </div>
@@ -3387,7 +3516,7 @@ export default function AdminDashboard({
                     }}
                     className="px-4 py-2.5 rounded-xl bg-[#2D1E12] hover:bg-[#3D2817] border border-[#5A3418] text-[#E0A526] font-bold text-xs shadow flex items-center gap-1.5 cursor-pointer"
                   >
-                    <span>✏️ Modificar Tarea</span>
+                    <span> Modificar Tarea</span>
                   </button>
 
                   <button
@@ -3412,6 +3541,24 @@ export default function AdminDashboard({
 
               {/* Filtros por estado */}
               <div className="flex flex-wrap items-center gap-2.5">
+                <div className="relative w-full sm:w-72">
+                  <IconSearch className="w-4 h-4 text-[#C9B096] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={busquedaAtencion}
+                    onChange={(e) => setBusquedaAtencion(e.target.value)}
+                    placeholder="Buscar tarea, habitación, huésped..."
+                    className="w-full bg-[#1E140C] border border-[#3D2817] focus:border-[#E0A526] rounded-xl pl-9 pr-7 py-2 text-xs text-white outline-none placeholder-[#C9B096]/60 shadow-inner"
+                  />
+                  {busquedaAtencion && (
+                    <button
+                      onClick={() => setBusquedaAtencion("")}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-[#C9B096] hover:text-white cursor-pointer"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
                 <span className="text-xs text-[#C9B096]">Filtrar por:</span>
                 {(
                   ["todos", "pendiente", "en_proceso", "resuelta"] as const
@@ -4148,14 +4295,27 @@ export default function AdminDashboard({
               </div>
               <div>
                 <label className="block text-[#C9B096] mb-1 font-semibold">
-                  Responsable
+                  Responsable de Limpieza *
                 </label>
-                <input
-                  type="text"
+                <select
                   value={nuevaTareaResponsable}
                   onChange={(e) => setNuevaTareaResponsable(e.target.value)}
-                  className="w-full bg-[#1E140C] border border-[#3D2817] rounded-xl px-3 py-2 text-xs text-white"
-                />
+                  className="w-full bg-[#1E140C] border border-[#3D2817] rounded-xl px-3 py-2 text-xs text-[#F5EBDC] outline-none"
+                >
+                  {personal
+                    .filter((p) => p.rol === "limpieza" && p.activo)
+                    .map((p) => (
+                      <option key={p.id} value={p.nombre}>
+                        {p.nombre} (Limpieza)
+                      </option>
+                    ))}
+                  {personal.filter((p) => p.rol === "limpieza" && p.activo)
+                    .length === 0 && (
+                    <option value="Grimanez Cordero">
+                      Grimanez Cordero (Limpieza)
+                    </option>
+                  )}
+                </select>
               </div>
             </div>
 
@@ -4255,9 +4415,43 @@ export default function AdminDashboard({
                   value={nuevoMovMonto}
                   onChange={(e) => setNuevoMovMonto(e.target.value)}
                   placeholder="0.00"
-                  className="w-full bg-[#1E140C] border border-[#3D2817] rounded-xl px-3 py-2 text-xs text-white"
+                  className="w-full bg-[#1E140C] border border-[#3D2817] rounded-xl px-3 py-2 text-xs text-white outline-none"
                 />
               </div>
+
+              {/* AVISO DE SALDO INSUFICIENTE EN CAJA */}
+              {parseFloat(nuevoMovMonto || "0") > saldoCaja && (
+                <div className="p-3.5 rounded-xl bg-rose-950/50 border border-rose-800 text-xs text-rose-300 space-y-2">
+                  <p className="font-bold flex items-center gap-1.5 text-rose-200">
+                    No hay saldo suficiente en caja
+                  </p>
+                  <p className="text-[11px] leading-relaxed text-rose-300/90">
+                    Intentas retirar{" "}
+                    <strong>Bs {parseFloat(nuevoMovMonto).toFixed(2)}</strong>,
+                    pero el saldo disponible en caja es de solo{" "}
+                    <strong>Bs {saldoCaja.toFixed(2)}</strong>.
+                  </p>
+                  <div className="flex items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowNuevoEgresoModal(false);
+                        setShowNuevoIngresoModal(true);
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-[#E0A526] hover:bg-[#F28C38] text-[#1E140C] font-bold text-[11px] transition-all cursor-pointer shadow-sm"
+                    >
+                      + Añadir un ingreso primero
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowNuevoEgresoModal(false)}
+                      className="px-3 py-1.5 rounded-lg bg-[#2D1E12] border border-[#5A3418] text-[#C9B096] hover:text-white text-[11px] cursor-pointer"
+                    >
+                      ✕ Salir
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#3D2817]">
@@ -4723,20 +4917,26 @@ export default function AdminDashboard({
                 </button>
                 <button
                   onClick={async () => {
+                    if (!ambienteAEditar) return;
                     const idEdit = ambienteAEditar.id;
                     const nuevoCod =
                       formAmbCodigo.trim().toUpperCase() ||
                       ambienteAEditar.codigo;
+                    const nuevoNom =
+                      formAmbNombre.trim() || ambienteAEditar.nombre;
+                    const nuevaCap = Number(formAmbCapacidad) || 1;
+                    const nuevoPrec = Number(formAmbPrecio) || 280;
+
                     setAmbientes(
                       ambientes.map((a) =>
                         a.id === idEdit
                           ? {
                               ...a,
                               codigo: nuevoCod,
-                              nombre: formAmbNombre.trim(),
+                              nombre: nuevoNom,
                               tipo: formAmbTipo,
-                              capacidad: Number(formAmbCapacidad) || 1,
-                              tarifa_base: Number(formAmbPrecio) || 280,
+                              capacidad: nuevaCap,
+                              tarifa_base: nuevoPrec,
                               estado: formAmbEstado,
                             }
                           : a,
@@ -4746,17 +4946,29 @@ export default function AdminDashboard({
                     mostrarNotificacion(`Ambiente ${nuevoCod} actualizado.`);
 
                     try {
-                      await supabase
+                      const payloadUpdate: any = {
+                        codigo: nuevoCod,
+                        nombre: nuevoNom,
+                        tipo: formAmbTipo,
+                        capacidad: nuevaCap,
+                        tarifa_base: nuevoPrec,
+                        precio: nuevoPrec,
+                        estado: formAmbEstado,
+                      };
+
+                      const { error: err1 } = await supabase
                         .from("ambientes")
-                        .update({
-                          codigo: nuevoCod,
-                          nombre: formAmbNombre.trim(),
-                          tipo: formAmbTipo,
-                          capacidad: Number(formAmbCapacidad) || 1,
-                          tarifa_base: Number(formAmbPrecio) || 280,
-                          estado: formAmbEstado,
-                        })
-                        .eq("id", idEdit);
+                        .update(payloadUpdate)
+                        .eq("codigo", ambienteAEditar.codigo);
+
+                      if (err1) {
+                        delete payloadUpdate.precio;
+                        await supabase
+                          .from("ambientes")
+                          .update(payloadUpdate)
+                          .eq("codigo", ambienteAEditar.codigo);
+                      }
+                      await cargarDatos();
                     } catch (e) {
                       console.warn(e);
                     }
@@ -5105,7 +5317,18 @@ export default function AdminDashboard({
                   Total Estadías:
                 </span>
                 <span className="text-[#E0A526] font-bold text-base">
-                  {huespedHistorial.estadiasTotal} visitas
+                  {
+                    estadias.filter(
+                      (e) =>
+                        (huespedHistorial.nombre &&
+                          e.huespedNombre
+                            .toLowerCase()
+                            .includes(huespedHistorial.nombre.toLowerCase())) ||
+                        (huespedHistorial.documento &&
+                          e.documento === huespedHistorial.documento),
+                    ).length
+                  }{" "}
+                  visitas
                 </span>
               </div>
               <div className="p-3 bg-[#1E140C] rounded-xl border border-[#3D2817]">
