@@ -353,7 +353,6 @@ export default function AdminDashboard({
   onLogout,
 }: AdminDashboardProps) {
   const esAdmin = user.rol === "administrador";
-  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   const [seccionActiva, setSeccionActiva] = useState<
     | "panel"
@@ -847,14 +846,16 @@ export default function AdminDashboard({
 
       if (perfData && perfData.length > 0) {
         setPersonal(
-          perfData.map((p) => ({
-            id: String(p.id),
-            nombre: p.nombre || p.nombre_completo || "",
-            email: p.email || "",
-            rol: p.rol || "recepcionista",
-            activo: p.activo !== false,
-            ultimoAcceso: p.ultimo_acceso || "Hoy",
-          })),
+          perfData
+            .filter((p) => p.rol !== "cliente")
+            .map((p) => ({
+              id: String(p.id),
+              nombre: p.nombre || p.nombre_completo || "",
+              email: p.email || "",
+              rol: p.rol || "recepcionista",
+              activo: p.activo !== false,
+              ultimoAcceso: p.ultimo_acceso || "Hoy",
+            })),
         );
       } else {
         setPersonal([
@@ -1794,28 +1795,21 @@ export default function AdminDashboard({
       )}
 
       {/* HEADER SUPERIOR CON LOGO EN FONDO BLANCO */}
-      <header className="bg-[#24170E] border-b border-[#3D2817] px-4 sm:px-6 py-3 flex items-center justify-between sticky top-0 z-30 shadow-md">
-        <div className="flex items-center gap-2.5 sm:gap-3.5">
-          <button
-            onClick={() => setMobileSidebarOpen(!mobileSidebarOpen)}
-            className="md:hidden p-2 rounded-xl bg-[#2D1E12] border border-[#5A3418] text-[#E0A526]"
-            aria-label="Menú"
-          >
-            ☰
-          </button>
-          <LogoAsiriIsotipo className="w-9 h-9 sm:w-10 sm:h-10" />
+      <header className="bg-[#24170E] border-b border-[#3D2817] px-6 py-3.5 flex items-center justify-between sticky top-0 z-30 shadow-md">
+        <div className="flex items-center gap-3.5">
+          <LogoAsiriIsotipo className="w-10 h-10" />
           <div>
-            <h1 className="font-['Young_Serif',serif] text-lg sm:text-2xl text-[#F5EBDC] leading-none">
+            <h1 className="font-['Young_Serif',serif] text-2xl text-[#F5EBDC] leading-none">
               Hotel <span className="text-[#E0A526]">ASIRI</span>
             </h1>
-            <p className="hidden sm:block text-xs text-[#C9B096] tracking-wide mt-1">
+            <p className="text-xs text-[#C9B096] tracking-wide mt-1">
               Sistema de Gestión Hotelera · Tarija, Bolivia
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-4">
-          <div className="hidden md:flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-[#2D1E12] border border-[#5A3418]">
+        <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-[#2D1E12] border border-[#5A3418]">
             <div className="w-7 h-7 rounded-full bg-[#E0A526] text-[#1E140C] font-bold text-sm flex items-center justify-center">
               {user.email.charAt(0).toUpperCase()}
             </div>
@@ -1837,21 +1831,8 @@ export default function AdminDashboard({
       {/* CUERPO PRINCIPAL */}
       <div className="flex flex-1">
         {/* SIDEBAR */}
-        {mobileSidebarOpen && (
-          <div
-            className="fixed inset-0 bg-black/70 z-40 md:hidden"
-            onClick={() => setMobileSidebarOpen(false)}
-          />
-        )}
-        <aside
-          className={`${
-            mobileSidebarOpen ? "fixed inset-y-0 left-0 z-50 flex" : "hidden"
-          } md:static md:flex w-64 bg-[#24170E] border-r border-[#3D2817] p-4 flex-col justify-between overflow-y-auto`}
-        >
-          <nav
-            className="space-y-1.5"
-            onClick={() => setMobileSidebarOpen(false)}
-          >
+        <aside className="w-64 bg-[#24170E] border-r border-[#3D2817] p-4 flex flex-col justify-between">
+          <nav className="space-y-1.5">
             <button
               onClick={() => setSeccionActiva("panel")}
               className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all cursor-pointer ${
@@ -1979,7 +1960,7 @@ export default function AdminDashboard({
         </aside>
 
         {/* CONTENIDO PRINCIPAL */}
-        <main className="flex-1 p-4 sm:p-6 md:p-8 overflow-y-auto">
+        <main className="flex-1 p-6 sm:p-8 overflow-y-auto">
           {/* VISTA 1: PANEL */}
           {seccionActiva === "panel" && (
             <div className="space-y-7">
