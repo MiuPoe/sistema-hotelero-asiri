@@ -280,38 +280,47 @@ export default function HomePage({
     }
     setGuardandoPerfil(true);
     try {
-      // Los clientes se guardan SOLO en huespedes (nunca en perfiles)
-      const datos = {
-        profile_id: user.id,
+      const { error: errPerf } = await supabase.from("perfiles").upsert({
+        id: user.id,
         nombre: perfilNombre.trim(),
-        nombres: perfilNombre.trim(),
-        contacto: perfilTelefono.trim() || "Sin teléfono",
-        documento: perfilDocumento.trim() || "Pendiente en Check-in",
+        email: user.email,
+        telefono: perfilTelefono.trim(),
         avatar_url: perfilAvatar || null,
-      };
+        rol: user.rol || "cliente",
+        activo: true,
+      });
+      if (errPerf) throw errPerf;
 
-      const { data: hExist, error: errBusca } = await supabase
+      // Actualizar o crear en tabla huespedes
+      const { data: hExist } = await supabase
         .from("huespedes")
         .select("id")
         .or(`profile_id.eq.${user.id},email.eq.${user.email}`)
         .maybeSingle();
-      if (errBusca) throw errBusca;
 
       if (hExist?.id) {
-        const { error } = await supabase
+        await supabase
           .from("huespedes")
-          .update(datos)
+          .update({
+            profile_id: user.id,
+            nombre: perfilNombre.trim(),
+            nombres: perfilNombre.trim(),
+            contacto: perfilTelefono.trim() || "Sin teléfono",
+            documento: perfilDocumento.trim() || "Pendiente en Check-in",
+          })
           .eq("id", hExist.id);
-        if (error) throw error;
       } else {
-        const { error } = await supabase.from("huespedes").insert({
-          ...datos,
+        await supabase.from("huespedes").insert({
+          profile_id: user.id,
           codigo: `HU-${user.id.slice(0, 4).toUpperCase()}`,
+          nombre: perfilNombre.trim(),
+          nombres: perfilNombre.trim(),
           email: user.email,
+          contacto: perfilTelefono.trim() || "Sin teléfono",
+          documento: perfilDocumento.trim() || "Pendiente en Check-in",
           estadias_total: 0,
           monto_acumulado: 0,
         });
-        if (error) throw error;
       }
 
       onLoginSuccess?.({ id: user.id, email: user.email });
