@@ -124,7 +124,7 @@ export default function LimpiezaDashboard({
         </div>
 
         <div className="flex items-center gap-4">
-          <span className="hidden sm:inline text-xs text-[#C9B096]">
+          <span className="text-xs text-[#C9B096]">
             Personal:{" "}
             <strong className="text-white">{user.nombre || user.email}</strong>
           </span>
