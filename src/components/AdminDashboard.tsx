@@ -353,6 +353,7 @@ export default function AdminDashboard({
   onLogout,
 }: AdminDashboardProps) {
   const esAdmin = user.rol === "administrador";
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   const [seccionActiva, setSeccionActiva] = useState<
     | "panel"
@@ -716,71 +717,22 @@ export default function AdminDashboard({
       // 2. Huéspedes
       const { data: hData } = await supabase.from("huespedes").select("*");
 
-      if (hData && hData.length > 0) {
+      if (hData) {
         setHuespedes(
           hData.map((h) => ({
             id: String(h.id),
-            codigo: h.codigo || `HU-${String(h.id).padStart(4, "0")}`,
+            codigo: h.codigo || `HU-${String(h.id).slice(0, 4).toUpperCase()}`,
             nombre: h.nombre || h.nombres || h.nombre_completo || "",
             email: h.email || "",
             documento: h.documento || h.documento_identidad || "",
             contacto: h.contacto || h.telefono || "",
-            estadiasTotal: Number(h.estadias_total) || 1,
+            estadiasTotal: Number(h.estadias_total) || 0,
             montoAcumulado: Number(h.monto_acumulado) || 0,
             codigoEstadiaActiva: h.codigo_estadia_activa,
             fotocopiaRecibida: Boolean(h.fotocopia_recibida),
             fotocopiaUrl: h.fotocopia_url,
           })),
         );
-      } else {
-        setHuespedes([
-          {
-            id: "h-1",
-            codigo: "HU-0001",
-            nombre: "Juana Franco",
-            email: "juana.franco@gmail.com",
-            documento: "5849201 TJ",
-            contacto: "+591 71829304",
-            estadiasTotal: 3,
-            montoAcumulado: 960,
-            codigoEstadiaActiva: "AS-101",
-            fotocopiaRecibida: true,
-          },
-          {
-            id: "h-2",
-            codigo: "HU-0002",
-            nombre: "Carlos Mendoza",
-            email: "carlos.mendoza@hotmail.com",
-            documento: "4928172 SC",
-            contacto: "+591 63920014",
-            estadiasTotal: 2,
-            montoAcumulado: 640,
-            codigoEstadiaActiva: "AS-102",
-            fotocopiaRecibida: true,
-          },
-          {
-            id: "h-3",
-            codigo: "HU-0003",
-            nombre: "Valeria Quispe",
-            email: "valeria.quispe@gmail.com",
-            documento: "6820194 LP",
-            contacto: "+591 75928100",
-            estadiasTotal: 1,
-            montoAcumulado: 320,
-            fotocopiaRecibida: false,
-          },
-          {
-            id: "h-4",
-            codigo: "HU-0004",
-            nombre: "Roberto Flores",
-            email: "roberto.flores@yahoo.com",
-            documento: "3920182 CB",
-            contacto: "+591 70294819",
-            estadiasTotal: 4,
-            montoAcumulado: 1280,
-            fotocopiaRecibida: true,
-          },
-        ]);
       }
 
       // 3. Reservas
@@ -1842,21 +1794,28 @@ export default function AdminDashboard({
       )}
 
       {/* HEADER SUPERIOR CON LOGO EN FONDO BLANCO */}
-      <header className="bg-[#24170E] border-b border-[#3D2817] px-6 py-3.5 flex items-center justify-between sticky top-0 z-30 shadow-md">
-        <div className="flex items-center gap-3.5">
-          <LogoAsiriIsotipo className="w-10 h-10" />
+      <header className="bg-[#24170E] border-b border-[#3D2817] px-4 sm:px-6 py-3 flex items-center justify-between sticky top-0 z-30 shadow-md">
+        <div className="flex items-center gap-2.5 sm:gap-3.5">
+          <button
+            onClick={() => setMobileSidebarOpen(!mobileSidebarOpen)}
+            className="md:hidden p-2 rounded-xl bg-[#2D1E12] border border-[#5A3418] text-[#E0A526]"
+            aria-label="Menú"
+          >
+            ☰
+          </button>
+          <LogoAsiriIsotipo className="w-9 h-9 sm:w-10 sm:h-10" />
           <div>
-            <h1 className="font-['Young_Serif',serif] text-2xl text-[#F5EBDC] leading-none">
+            <h1 className="font-['Young_Serif',serif] text-lg sm:text-2xl text-[#F5EBDC] leading-none">
               Hotel <span className="text-[#E0A526]">ASIRI</span>
             </h1>
-            <p className="text-xs text-[#C9B096] tracking-wide mt-1">
+            <p className="hidden sm:block text-xs text-[#C9B096] tracking-wide mt-1">
               Sistema de Gestión Hotelera · Tarija, Bolivia
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-[#2D1E12] border border-[#5A3418]">
+        <div className="flex items-center gap-2 sm:gap-4">
+          <div className="hidden md:flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-[#2D1E12] border border-[#5A3418]">
             <div className="w-7 h-7 rounded-full bg-[#E0A526] text-[#1E140C] font-bold text-sm flex items-center justify-center">
               {user.email.charAt(0).toUpperCase()}
             </div>
@@ -1878,8 +1837,21 @@ export default function AdminDashboard({
       {/* CUERPO PRINCIPAL */}
       <div className="flex flex-1">
         {/* SIDEBAR */}
-        <aside className="w-64 bg-[#24170E] border-r border-[#3D2817] p-4 flex flex-col justify-between">
-          <nav className="space-y-1.5">
+        {mobileSidebarOpen && (
+          <div
+            className="fixed inset-0 bg-black/70 z-40 md:hidden"
+            onClick={() => setMobileSidebarOpen(false)}
+          />
+        )}
+        <aside
+          className={`${
+            mobileSidebarOpen ? "fixed inset-y-0 left-0 z-50 flex" : "hidden"
+          } md:static md:flex w-64 bg-[#24170E] border-r border-[#3D2817] p-4 flex-col justify-between overflow-y-auto`}
+        >
+          <nav
+            className="space-y-1.5"
+            onClick={() => setMobileSidebarOpen(false)}
+          >
             <button
               onClick={() => setSeccionActiva("panel")}
               className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all cursor-pointer ${
@@ -2007,7 +1979,7 @@ export default function AdminDashboard({
         </aside>
 
         {/* CONTENIDO PRINCIPAL */}
-        <main className="flex-1 p-6 sm:p-8 overflow-y-auto">
+        <main className="flex-1 p-4 sm:p-6 md:p-8 overflow-y-auto">
           {/* VISTA 1: PANEL */}
           {seccionActiva === "panel" && (
             <div className="space-y-7">

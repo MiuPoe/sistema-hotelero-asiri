@@ -13,6 +13,7 @@ import {
   X,
   CheckCircle2,
   Users,
+  Menu,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import AuthModal from "../components/AuthModal";
@@ -24,6 +25,8 @@ interface HomePageProps {
     rol: string;
     nombre?: string;
     telefono?: string;
+    avatar_url?: string;
+    documento?: string;
   } | null;
   onLogout?: () => void;
   onLoginSuccess?: (user: any) => void;
@@ -213,6 +216,7 @@ export default function HomePage({
   onLogout,
   onLoginSuccess,
 }: HomePageProps) {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [showModalSolicitudCliente, setShowModalSolicitudCliente] =
     useState(false);
@@ -237,6 +241,88 @@ export default function HomePage({
   const [habitacionElegidaCine, setHabitacionElegidaCine] =
     useState<string>("");
   const [guardandoHabitacion, setGuardandoHabitacion] = useState(false);
+
+  // ESTADOS DE PERFIL DE USUARIO
+  const [perfilModalOpen, setPerfilModalOpen] = useState(false);
+  const [perfilNombre, setPerfilNombre] = useState("");
+  const [perfilTelefono, setPerfilTelefono] = useState("");
+  const [perfilDocumento, setPerfilDocumento] = useState("");
+  const [perfilAvatar, setPerfilAvatar] = useState("");
+  const [guardandoPerfil, setGuardandoPerfil] = useState(false);
+
+  const handleSubirFotoPerfil = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        const size = 200;
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        setPerfilAvatar(canvas.toDataURL("image/jpeg", 0.8));
+      };
+      img.src = ev.target?.result as string;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleGuardarPerfil = async () => {
+    if (!user) return;
+    if (!perfilNombre.trim()) {
+      mostrarNotifCliente("El nombre no puede estar vacío.");
+      return;
+    }
+    setGuardandoPerfil(true);
+    try {
+      // Los clientes se guardan SOLO en huespedes (nunca en perfiles)
+      const datos = {
+        profile_id: user.id,
+        nombre: perfilNombre.trim(),
+        nombres: perfilNombre.trim(),
+        contacto: perfilTelefono.trim() || "Sin teléfono",
+        documento: perfilDocumento.trim() || "Pendiente en Check-in",
+        avatar_url: perfilAvatar || null,
+      };
+
+      const { data: hExist, error: errBusca } = await supabase
+        .from("huespedes")
+        .select("id")
+        .or(`profile_id.eq.${user.id},email.eq.${user.email}`)
+        .maybeSingle();
+      if (errBusca) throw errBusca;
+
+      if (hExist?.id) {
+        const { error } = await supabase
+          .from("huespedes")
+          .update(datos)
+          .eq("id", hExist.id);
+        if (error) throw error;
+      } else {
+        const { error } = await supabase.from("huespedes").insert({
+          ...datos,
+          codigo: `HU-${user.id.slice(0, 4).toUpperCase()}`,
+          email: user.email,
+          estadias_total: 0,
+          monto_acumulado: 0,
+        });
+        if (error) throw error;
+      }
+
+      onLoginSuccess?.({ id: user.id, email: user.email });
+      setPerfilModalOpen(false);
+      mostrarNotifCliente("✓ Perfil actualizado correctamente.");
+    } catch (err: any) {
+      mostrarNotifCliente("Error al guardar perfil: " + err.message);
+    } finally {
+      setGuardandoPerfil(false);
+    }
+  };
 
   const mostrarNotifCliente = (msg: string) => {
     setNotifCliente(msg);
@@ -437,7 +523,8 @@ export default function HomePage({
             </span>
           </div>
 
-          <nav className="flex items-center gap-4 sm:gap-7 text-sm font-medium text-[#C9B096]">
+          {/* MENÚ PANTALLAS GRANDES */}
+          <nav className="hidden md:flex items-center gap-5 lg:gap-7 text-sm font-medium text-[#C9B096]">
             <button
               onClick={() => scrollTo("habitaciones")}
               className="hover:text-[#E0A526] transition-colors py-1 cursor-pointer"
@@ -468,8 +555,6 @@ export default function HomePage({
             >
               Contacto
             </button>
-
-            {/* CARRITO DE RESERVAS PARA EL CLIENTE */}
             {user && user.rol === "cliente" && (
               <button
                 onClick={() => {
@@ -487,18 +572,40 @@ export default function HomePage({
                 )}
               </button>
             )}
-
-            {/* USUARIO O BOTÓN INICIAR SESIÓN */}
             {user ? (
               <div className="flex items-center gap-3 ml-2">
-                <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#2D1E12] border border-[#5A3418] text-xs">
-                  <span className="w-6 h-6 rounded-full bg-[#E0A526] text-[#1E140C] font-bold flex items-center justify-center text-xs">
-                    {user.nombre ? user.nombre.charAt(0).toUpperCase() : "U"}
-                  </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPerfilNombre(user.nombre || "");
+                    setPerfilTelefono(user.telefono || "");
+                    setPerfilDocumento(
+                      user.documento &&
+                        user.documento !== "Pendiente en Check-in"
+                        ? user.documento
+                        : "",
+                    );
+                    setPerfilAvatar(user.avatar_url || "");
+                    setPerfilModalOpen(true);
+                  }}
+                  title="Haz clic para ver o editar tu perfil"
+                  className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#2D1E12] border border-[#5A3418] hover:border-[#E0A526] text-xs transition-all cursor-pointer"
+                >
+                  {user.avatar_url ? (
+                    <img
+                      src={user.avatar_url}
+                      alt={user.nombre || "Perfil"}
+                      className="w-6 h-6 rounded-full object-cover border border-[#E0A526]"
+                    />
+                  ) : (
+                    <span className="w-6 h-6 rounded-full bg-[#E0A526] text-[#1E140C] font-bold flex items-center justify-center text-xs">
+                      {user.nombre ? user.nombre.charAt(0).toUpperCase() : "U"}
+                    </span>
+                  )}
                   <span className="text-white font-semibold">
                     {user.nombre}
                   </span>
-                </div>
+                </button>
                 <button
                   onClick={onLogout}
                   className="text-xs text-[#C9B096] hover:text-[#E0A526] font-semibold cursor-pointer"
@@ -515,8 +622,111 @@ export default function HomePage({
               </button>
             )}
           </nav>
+          {/* BOTONES MÓVIL (CARRITO + HAMBURGUESA) */}
+          <div className="flex md:hidden items-center gap-2.5">
+            {user && user.rol === "cliente" && (
+              <button
+                onClick={() => {
+                  cargarSolicitudesCliente();
+                  setCartOpen(true);
+                }}
+                className="relative p-2 rounded-full bg-[#2D1E12] border border-[#5A3418] text-[#E0A526]"
+              >
+                <ShoppingCart className="w-5 h-5" />
+                {misSolicitudes.length > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-[#E0A526] text-[#1E140C] font-extrabold text-[10px] flex items-center justify-center">
+                    {misSolicitudes.length}
+                  </span>
+                )}
+              </button>
+            )}
+            <button
+              onClick={() => setMobileMenuOpen(true)}
+              className="p-2 rounded-xl bg-[#2D1E12] border border-[#5A3418] text-[#E0A526]"
+              aria-label="Abrir menú"
+            >
+              <Menu className="w-6 h-6" />
+            </button>
+          </div>
         </div>
       </header>
+      {/* MENÚ LATERAL CELULAR */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-50 flex md:hidden">
+          <div
+            className="fixed inset-0 bg-black/70 backdrop-blur-sm"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <aside className="relative ml-auto w-72 max-w-[85vw] h-full bg-[#24170E] border-l border-[#5A3418] p-6 flex flex-col justify-between shadow-2xl z-10">
+            <div className="space-y-6">
+              <div className="flex items-center justify-between border-b border-[#3D2817] pb-4">
+                <span className="font-['Young_Serif',serif] text-xl text-[#E0A526]">
+                  Menú Asiri
+                </span>
+                <button
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="p-1.5 rounded-lg bg-[#2D1E12] text-[#C9B096]"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <div className="flex flex-col gap-2 text-sm font-medium text-[#F5EBDC]">
+                {[
+                  { label: "Habitaciones", id: "habitaciones" },
+                  { label: "Servicios", id: "servicios" },
+                  { label: "Horarios", id: "horarios" },
+                  { label: "Galería", id: "galeria" },
+                  { label: "Contacto", id: "contacto" },
+                ].map((item) => (
+                  <button
+                    key={item.id}
+                    onClick={() => {
+                      scrollTo(item.id);
+                      setMobileMenuOpen(false);
+                    }}
+                    className="text-left px-4 py-3 rounded-xl hover:bg-[#3D2817] hover:text-[#E0A526] transition-colors"
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="border-t border-[#3D2817] pt-4 space-y-3">
+              {user ? (
+                <>
+                  <div className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#1E140C] border border-[#3D2817] text-xs">
+                    <span className="w-7 h-7 rounded-full bg-[#E0A526] text-[#1E140C] font-bold flex items-center justify-center">
+                      {user.nombre ? user.nombre.charAt(0).toUpperCase() : "U"}
+                    </span>
+                    <span className="text-white font-semibold truncate">
+                      {user.nombre}
+                    </span>
+                  </div>
+                  <button
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      onLogout?.();
+                    }}
+                    className="w-full py-2.5 rounded-xl bg-[#3D2817] text-[#F5EBDC] text-xs font-semibold"
+                  >
+                    Cerrar sesión
+                  </button>
+                </>
+              ) : (
+                <button
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setAuthModalOpen(true);
+                  }}
+                  className="w-full py-3 rounded-full bg-[#E0A526] text-[#1E140C] font-bold text-sm shadow-lg"
+                >
+                  Iniciar sesión
+                </button>
+              )}
+            </div>
+          </aside>
+        </div>
+      )}
 
       {/* HERO SECTION */}
       <section
@@ -1567,6 +1777,126 @@ export default function HomePage({
                 }`}
               >
                 {enviandoSolicitud ? "Enviando..." : "Enviar solicitud"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* MODAL MI PERFIL DE USUARIO */}
+      {perfilModalOpen && user && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="w-full max-w-md bg-[#24170E] border border-[#5A3418] rounded-3xl p-6 text-[#F5EBDC] space-y-5 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[#3D2817] pb-3">
+              <h3
+                className="text-2xl text-[#E0A526]"
+                style={{ fontFamily: '"Young Serif", Georgia, serif' }}
+              >
+                Mi Perfil
+              </h3>
+              <button
+                onClick={() => setPerfilModalOpen(false)}
+                className="text-[#C9B096] hover:text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Foto de perfil */}
+            <div className="flex flex-col items-center gap-3">
+              {perfilAvatar ? (
+                <img
+                  src={perfilAvatar}
+                  alt="Foto de perfil"
+                  className="w-24 h-24 rounded-full object-cover border-2 border-[#E0A526] shadow-lg"
+                />
+              ) : (
+                <div className="w-24 h-24 rounded-full bg-[#E0A526] text-[#1E140C] font-bold text-3xl flex items-center justify-center border-2 border-[#F5EBDC]/30 shadow-lg">
+                  {(perfilNombre || user.nombre || "U").charAt(0).toUpperCase()}
+                </div>
+              )}
+              <label className="px-4 py-1.5 rounded-full bg-[#2D1E12] border border-[#5A3418] hover:border-[#E0A526] text-xs font-semibold text-[#E0A526] cursor-pointer transition-colors">
+                {perfilAvatar
+                  ? "Cambiar foto de perfil"
+                  : "Subir foto de perfil"}
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    if (e.target.files && e.target.files[0]) {
+                      handleSubirFotoPerfil(e.target.files[0]);
+                    }
+                  }}
+                />
+              </label>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block text-[#C9B096] mb-1 font-semibold">
+                  Correo electrónico
+                </label>
+                <input
+                  type="text"
+                  value={user.email}
+                  disabled
+                  className="w-full bg-[#1E140C]/60 border border-[#3D2817] rounded-xl px-3 py-2 text-xs text-[#8C705F]"
+                />
+              </div>
+              <div>
+                <label className="block text-[#C9B096] mb-1 font-semibold">
+                  Nombre completo *
+                </label>
+                <input
+                  type="text"
+                  value={perfilNombre}
+                  onChange={(e) => setPerfilNombre(e.target.value)}
+                  placeholder="Tu nombre y apellido"
+                  className="w-full bg-[#1E140C] border border-[#3D2817] focus:border-[#E0A526] rounded-xl px-3 py-2 text-xs text-white outline-none"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[#C9B096] mb-1 font-semibold">
+                    Teléfono / WhatsApp
+                  </label>
+                  <input
+                    type="text"
+                    value={perfilTelefono}
+                    onChange={(e) => setPerfilTelefono(e.target.value)}
+                    placeholder="Ej. 71829304"
+                    className="w-full bg-[#1E140C] border border-[#3D2817] focus:border-[#E0A526] rounded-xl px-3 py-2 text-xs text-white outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[#C9B096] mb-1 font-semibold">
+                    Carnet (CI)
+                  </label>
+                  <input
+                    type="text"
+                    value={perfilDocumento}
+                    onChange={(e) => setPerfilDocumento(e.target.value)}
+                    placeholder="Ej. 5849201 TJ"
+                    className="w-full bg-[#1E140C] border border-[#3D2817] focus:border-[#E0A526] rounded-xl px-3 py-2 text-xs text-white outline-none"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#3D2817]">
+              <button
+                onClick={() => setPerfilModalOpen(false)}
+                disabled={guardandoPerfil}
+                className="px-4 py-2 rounded-xl bg-[#2D1E12] text-xs font-semibold text-[#C9B096] cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={handleGuardarPerfil}
+                disabled={guardandoPerfil}
+                className="px-5 py-2 rounded-xl bg-[#E0A526] hover:bg-[#F28C38] text-[#1E140C] font-bold text-xs shadow cursor-pointer"
+              >
+                {guardandoPerfil ? "Guardando..." : "Guardar perfil"}
               </button>
             </div>
           </div>

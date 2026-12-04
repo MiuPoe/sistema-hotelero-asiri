@@ -176,9 +176,11 @@ export default function AuthModal({
         // Registrar o sincronizar directamente en la tabla de huéspedes
         try {
           await supabase.from("huespedes").insert({
+            codigo: `HU-${Date.now().toString().slice(-4)}`,
             nombre: nombre.trim(),
+            nombres: nombre.trim(),
             email: email.trim().toLowerCase(),
-            contacto: telefono.trim(),
+            contacto: telefono.trim() || "Sin teléfono",
             documento: "Pendiente en Check-in",
             estadias_total: 0,
             monto_acumulado: 0,
