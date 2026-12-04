@@ -354,6 +354,7 @@ export default function AdminDashboard({
 }: AdminDashboardProps) {
   const esAdmin = user.rol === "administrador";
 
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [seccionActiva, setSeccionActiva] = useState<
     | "panel"
     | "ambientes"
@@ -1806,6 +1807,13 @@ export default function AdminDashboard({
       {/* HEADER SUPERIOR CON LOGO EN FONDO BLANCO */}
       <header className="bg-[#24170E] border-b border-[#3D2817] px-6 py-3.5 flex items-center justify-between sticky top-0 z-30 shadow-md">
         <div className="flex items-center gap-3.5">
+          <button
+            onClick={() => setMobileSidebarOpen(!mobileSidebarOpen)}
+            className="lg:hidden p-2 rounded-xl bg-[#2D1E12] border border-[#5A3418] text-[#E0A526]"
+            aria-label="Menú"
+          >
+            ☰
+          </button>
           <LogoAsiriIsotipo className="w-10 h-10" />
           <div>
             <h1 className="font-['Young_Serif',serif] text-2xl text-[#F5EBDC] leading-none">
@@ -1818,7 +1826,7 @@ export default function AdminDashboard({
         </div>
 
         <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-[#2D1E12] border border-[#5A3418]">
+          <div className="hidden sm:flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-[#2D1E12] border border-[#5A3418]">
             <div className="w-7 h-7 rounded-full bg-[#E0A526] text-[#1E140C] font-bold text-sm flex items-center justify-center">
               {user.email.charAt(0).toUpperCase()}
             </div>
@@ -1840,7 +1848,17 @@ export default function AdminDashboard({
       {/* CUERPO PRINCIPAL */}
       <div className="flex flex-1">
         {/* SIDEBAR */}
-        <aside className="w-64 bg-[#24170E] border-r border-[#3D2817] p-4 flex flex-col justify-between">
+        {mobileSidebarOpen && (
+          <div
+            className="fixed inset-0 bg-black/70 z-40 lg:hidden"
+            onClick={() => setMobileSidebarOpen(false)}
+          />
+        )}
+        <aside
+          className={`${
+            mobileSidebarOpen ? "fixed inset-y-0 left-0 z-50 flex" : "hidden"
+          } lg:static lg:flex w-64 bg-[#24170E] border-r border-[#3D2817] p-4 flex-col justify-between`}
+        >
           <nav className="space-y-1.5">
             <button
               onClick={() => setSeccionActiva("panel")}
@@ -2772,7 +2790,7 @@ export default function AdminDashboard({
 
               {/* VISTA 3.2: POR LISTA */}
               {vistaReservas === "lista" && (
-                <div className="rounded-2xl border border-[#3D2817] bg-[#24170E] overflow-hidden shadow-xl">
+                <div className="rounded-2xl border border-[#3D2817] bg-[#24170E] overflow-x-auto shadow-xl">
                   <table className="w-full border-collapse text-left text-xs">
                     <thead>
                       <tr className="border-b border-[#3D2817] bg-[#1E140C] text-[#C9B096]">
@@ -2882,7 +2900,7 @@ export default function AdminDashboard({
                     </span>
                   </div>
 
-                  <div className="rounded-2xl border border-[#3D2817] bg-[#24170E] overflow-hidden shadow-xl">
+                  <div className="rounded-2xl border border-[#3D2817] bg-[#24170E] overflow-x-auto shadow-xl">
                     <table className="w-full border-collapse text-left text-xs">
                       <thead>
                         <tr className="border-b border-[#3D2817] bg-[#1E140C] text-[#C9B096]">
@@ -3414,7 +3432,7 @@ export default function AdminDashboard({
                 />
               </div>
 
-              <div className="rounded-2xl border border-[#3D2817] bg-[#24170E] overflow-hidden shadow-xl">
+              <div className="rounded-2xl border border-[#3D2817] bg-[#24170E] overflow-x-auto shadow-xl">
                 <table className="w-full border-collapse text-left text-xs">
                   <thead>
                     <tr className="border-b border-[#3D2817] bg-[#1E140C] text-[#C9B096]">
@@ -3690,7 +3708,7 @@ export default function AdminDashboard({
                   </div>
 
                   {/* Tabla de Movimientos */}
-                  <div className="rounded-2xl border border-[#3D2817] bg-[#24170E] overflow-hidden shadow-xl">
+                  <div className="rounded-2xl border border-[#3D2817] bg-[#24170E] overflow-x-auto shadow-xl">
                     <table className="w-full border-collapse text-left text-xs">
                       <thead>
                         <tr className="border-b border-[#3D2817] bg-[#1E140C] text-[#C9B096]">
@@ -4039,7 +4057,7 @@ export default function AdminDashboard({
                 )}
               </div>
 
-              <div className="rounded-2xl border border-[#3D2817] bg-[#24170E] overflow-hidden shadow-xl">
+              <div className="rounded-2xl border border-[#3D2817] bg-[#24170E] overflow-x-auto shadow-xl">
                 <table className="w-full border-collapse text-left text-xs">
                   <thead>
                     <tr className="border-b border-[#3D2817] bg-[#1E140C] text-[#C9B096]">
@@ -4235,7 +4253,7 @@ export default function AdminDashboard({
               </div>
 
               {/* Tabla de Tareas de Atención */}
-              <div className="rounded-2xl border border-[#3D2817] bg-[#24170E] overflow-hidden shadow-xl">
+              <div className="rounded-2xl border border-[#3D2817] bg-[#24170E] overflow-x-auto shadow-xl">
                 {tareasAtencion.filter(
                   (t) =>
                     filtroAtencionEstado === "todos" ||

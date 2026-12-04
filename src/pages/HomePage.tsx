@@ -13,6 +13,7 @@ import {
   X,
   CheckCircle2,
   Users,
+  Menu,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import AuthModal from "../components/AuthModal";
@@ -213,6 +214,7 @@ export default function HomePage({
   onLogout,
   onLoginSuccess,
 }: HomePageProps) {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [showModalSolicitudCliente, setShowModalSolicitudCliente] =
     useState(false);
@@ -437,7 +439,8 @@ export default function HomePage({
             </span>
           </div>
 
-          <nav className="flex items-center gap-4 sm:gap-7 text-sm font-medium text-[#C9B096]">
+          {/* MENÚ ESCRITORIO */}
+          <nav className="hidden md:flex items-center gap-5 lg:gap-7 text-sm font-medium text-[#C9B096]">
             <button
               onClick={() => scrollTo("habitaciones")}
               className="hover:text-[#E0A526] transition-colors py-1 cursor-pointer"
@@ -468,8 +471,6 @@ export default function HomePage({
             >
               Contacto
             </button>
-
-            {/* CARRITO DE RESERVAS PARA EL CLIENTE */}
             {user && user.rol === "cliente" && (
               <button
                 onClick={() => {
@@ -487,8 +488,6 @@ export default function HomePage({
                 )}
               </button>
             )}
-
-            {/* USUARIO O BOTÓN INICIAR SESIÓN */}
             {user ? (
               <div className="flex items-center gap-3 ml-2">
                 <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#2D1E12] border border-[#5A3418] text-xs">
@@ -515,8 +514,112 @@ export default function HomePage({
               </button>
             )}
           </nav>
+          {/* BOTONES MÓVIL (CARRITO + MENÚ HAMBURGUESA) */}
+          <div className="flex md:hidden items-center gap-2.5">
+            {user && user.rol === "cliente" && (
+              <button
+                onClick={() => {
+                  cargarSolicitudesCliente();
+                  setCartOpen(true);
+                }}
+                className="relative p-2 rounded-full bg-[#2D1E12] border border-[#5A3418] text-[#E0A526]"
+              >
+                <ShoppingCart className="w-5 h-5" />
+                {misSolicitudes.length > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-[#E0A526] text-[#1E140C] font-extrabold text-[10px] flex items-center justify-center">
+                    {misSolicitudes.length}
+                  </span>
+                )}
+              </button>
+            )}
+            <button
+              onClick={() => setMobileMenuOpen(true)}
+              className="p-2 rounded-xl bg-[#2D1E12] border border-[#5A3418] text-[#E0A526]"
+              aria-label="Abrir menú"
+            >
+              <Menu className="w-6 h-6" />
+            </button>
+          </div>
         </div>
       </header>
+
+      {/* MENÚ LATERAL MÓVIL */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-50 flex md:hidden">
+          <div
+            className="fixed inset-0 bg-black/70 backdrop-blur-sm"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <aside className="relative ml-auto w-72 max-w-[85vw] h-full bg-[#24170E] border-l border-[#5A3418] p-6 flex flex-col justify-between shadow-2xl z-10">
+            <div className="space-y-6">
+              <div className="flex items-center justify-between border-b border-[#3D2817] pb-4">
+                <span className="font-['Young_Serif',serif] text-xl text-[#E0A526]">
+                  Menú Asiri
+                </span>
+                <button
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="p-1.5 rounded-lg bg-[#2D1E12] text-[#C9B096]"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <div className="flex flex-col gap-2 text-sm font-medium text-[#F5EBDC]">
+                {[
+                  { label: "Habitaciones", id: "habitaciones" },
+                  { label: "Servicios", id: "servicios" },
+                  { label: "Horarios", id: "horarios" },
+                  { label: "Galería", id: "galeria" },
+                  { label: "Contacto", id: "contacto" },
+                ].map((item) => (
+                  <button
+                    key={item.id}
+                    onClick={() => {
+                      scrollTo(item.id);
+                      setMobileMenuOpen(false);
+                    }}
+                    className="text-left px-4 py-3 rounded-xl hover:bg-[#3D2817] hover:text-[#E0A526] transition-colors"
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="border-t border-[#3D2817] pt-4 space-y-3">
+              {user ? (
+                <>
+                  <div className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#1E140C] border border-[#3D2817] text-xs">
+                    <span className="w-7 h-7 rounded-full bg-[#E0A526] text-[#1E140C] font-bold flex items-center justify-center">
+                      {user.nombre ? user.nombre.charAt(0).toUpperCase() : "U"}
+                    </span>
+                    <span className="text-white font-semibold truncate">
+                      {user.nombre}
+                    </span>
+                  </div>
+                  <button
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      onLogout?.();
+                    }}
+                    className="w-full py-2.5 rounded-xl bg-[#3D2817] text-[#F5EBDC] text-xs font-semibold"
+                  >
+                    Cerrar sesión
+                  </button>
+                </>
+              ) : (
+                <button
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setAuthModalOpen(true);
+                  }}
+                  className="w-full py-3 rounded-full bg-[#E0A526] text-[#1E140C] font-bold text-sm shadow-lg"
+                >
+                  Iniciar sesión
+                </button>
+              )}
+            </div>
+          </aside>
+        </div>
+      )}
 
       {/* HERO SECTION */}
       <section
