@@ -280,40 +280,38 @@ export default function HomePage({
     }
     setGuardandoPerfil(true);
     try {
-      // Guardar perfil del cliente SOLO en la tabla huespedes (no en perfiles)
-      const { data: hExist } = await supabase
+      // Los clientes se guardan SOLO en huespedes (nunca en perfiles)
+      const datos = {
+        profile_id: user.id,
+        nombre: perfilNombre.trim(),
+        nombres: perfilNombre.trim(),
+        contacto: perfilTelefono.trim() || "Sin teléfono",
+        documento: perfilDocumento.trim() || "Pendiente en Check-in",
+        avatar_url: perfilAvatar || null,
+      };
+
+      const { data: hExist, error: errBusca } = await supabase
         .from("huespedes")
         .select("id")
         .or(`profile_id.eq.${user.id},email.eq.${user.email}`)
         .maybeSingle();
+      if (errBusca) throw errBusca;
 
       if (hExist?.id) {
-        const { error: errUpd } = await supabase
+        const { error } = await supabase
           .from("huespedes")
-          .update({
-            profile_id: user.id,
-            nombre: perfilNombre.trim(),
-            nombres: perfilNombre.trim(),
-            contacto: perfilTelefono.trim() || "Sin teléfono",
-            documento: perfilDocumento.trim() || "Pendiente en Check-in",
-            avatar_url: perfilAvatar || null,
-          })
+          .update(datos)
           .eq("id", hExist.id);
-        if (errUpd) throw errUpd;
+        if (error) throw error;
       } else {
-        const { error: errIns } = await supabase.from("huespedes").insert({
-          profile_id: user.id,
+        const { error } = await supabase.from("huespedes").insert({
+          ...datos,
           codigo: `HU-${user.id.slice(0, 4).toUpperCase()}`,
-          nombre: perfilNombre.trim(),
-          nombres: perfilNombre.trim(),
           email: user.email,
-          contacto: perfilTelefono.trim() || "Sin teléfono",
-          documento: perfilDocumento.trim() || "Pendiente en Check-in",
-          avatar_url: perfilAvatar || null,
           estadias_total: 0,
           monto_acumulado: 0,
         });
-        if (errIns) throw errIns;
+        if (error) throw error;
       }
 
       onLoginSuccess?.({ id: user.id, email: user.email });
