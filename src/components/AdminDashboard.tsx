@@ -615,6 +615,44 @@ export default function AdminDashboard({
   const [nuevaTareaDesc, setNuevaTareaDesc] = useState("");
   const [nuevaTareaResponsable, setNuevaTareaResponsable] =
     useState("Grimanez Cordero");
+  // Modal Modificar Tarea de Limpieza
+  const [tareaLimpiezaAEditar, setTareaLimpiezaAEditar] =
+    useState<TareaLimpieza | null>(null);
+  const [formLimpAmbiente, setFormLimpAmbiente] = useState("");
+  const [formLimpDesc, setFormLimpDesc] = useState("");
+  const [formLimpResponsable, setFormLimpResponsable] = useState("");
+  const [formLimpEstado, setFormLimpEstado] = useState<
+    "pendiente" | "realizada"
+  >("pendiente");
+  // Muestra el tipo real (Simple, Doble, Matrimonial, Familiar) aunque la BD diga "Habitación"
+  const tipoHabitacionReal = (a: {
+    codigo?: string;
+    tipo?: string;
+    capacidad?: number;
+  }) => {
+    const t = (a.tipo || "").trim();
+    if (t && !t.toLowerCase().startsWith("habitaci")) return t;
+    const mapa: Record<string, string> = {
+      "HAB-101": "Simple",
+      "HAB-102": "Doble",
+      "HAB-103": "Matrimonial",
+      "HAB-104": "Doble",
+      "HAB-105": "Simple",
+      "HAB-201": "Doble",
+      "HAB-202": "Doble",
+      "HAB-203": "Familiar",
+      "HAB-204": "Simple",
+      "HAB-205": "Matrimonial",
+      "HAB-301": "Matrimonial",
+      "HAB-302": "Matrimonial",
+    };
+    const cod = (a.codigo || "").toUpperCase();
+    if (mapa[cod]) return mapa[cod];
+    if (a.capacidad === 1) return "Simple";
+    if (a.capacidad === 2) return "Doble";
+    if ((a.capacidad || 0) >= 4) return "Familiar";
+    return t || "Simple";
+  };
 
   // Calendario tipo Excel (Imagen 3)
   const [offsetDias, setOffsetDias] = useState(0);
@@ -3818,12 +3856,33 @@ export default function AdminDashboard({
                       </p>
                     </div>
 
-                    <button
-                      onClick={() => setShowNuevaTareaModal(true)}
-                      className="px-4 py-2 rounded-xl bg-[#E0A526] hover:bg-[#F28C38] text-[#1E140C] text-xs font-bold shadow cursor-pointer"
-                    >
-                      + Nueva tarea
-                    </button>
+                    <div className="flex items-center gap-2.5">
+                      <button
+                        onClick={() => {
+                          if (tareasLimpieza.length === 0) {
+                            mostrarNotificacion(
+                              "No hay tareas de limpieza para modificar.",
+                            );
+                            return;
+                          }
+                          const t = tareasLimpieza[0];
+                          setTareaLimpiezaAEditar(t);
+                          setFormLimpAmbiente(t.ambienteCodigo);
+                          setFormLimpDesc(t.tarea);
+                          setFormLimpResponsable(t.responsable);
+                          setFormLimpEstado(t.estado);
+                        }}
+                        className="px-4 py-2 rounded-xl bg-[#2D1E12] hover:bg-[#3D2817] border border-[#5A3418] text-[#E0A526] font-bold text-xs shadow cursor-pointer"
+                      >
+                        Modificar Tarea
+                      </button>
+                      <button
+                        onClick={() => setShowNuevaTareaModal(true)}
+                        className="px-4 py-2 rounded-xl bg-[#E0A526] hover:bg-[#F28C38] text-[#1E140C] text-xs font-bold shadow cursor-pointer"
+                      >
+                        + Nueva tarea
+                      </button>
+                    </div>
                   </div>
 
                   {/* Barra de búsqueda y filtro de estado */}
@@ -3955,20 +4014,34 @@ export default function AdminDashboard({
                               </p>
                             </div>
 
-                            {!realizada ? (
+                            <div className="flex items-center gap-2">
+                              {!realizada ? (
+                                <button
+                                  onClick={() =>
+                                    handleLiberarHabitacion(t.ambienteCodigo)
+                                  }
+                                  className="flex-1 py-2.5 rounded-xl bg-[#2D6F8E] hover:bg-[#2F7D4F] text-white text-xs font-bold transition-all shadow cursor-pointer"
+                                >
+                                  ✓ Marcar como Lista
+                                </button>
+                              ) : (
+                                <div className="flex-1 py-2 rounded-xl bg-[#193022] text-[#5FD08E] text-xs font-bold text-center border border-[#2F7D4F]/50">
+                                  ✓ Limpieza completada
+                                </div>
+                              )}
                               <button
-                                onClick={() =>
-                                  handleLiberarHabitacion(t.ambienteCodigo)
-                                }
-                                className="w-full py-2.5 rounded-xl bg-[#2D6F8E] hover:bg-[#2F7D4F] text-white text-xs font-bold transition-all shadow cursor-pointer"
+                                onClick={() => {
+                                  setTareaLimpiezaAEditar(t);
+                                  setFormLimpAmbiente(t.ambienteCodigo);
+                                  setFormLimpDesc(t.tarea);
+                                  setFormLimpResponsable(t.responsable);
+                                  setFormLimpEstado(t.estado);
+                                }}
+                                className="px-3 py-2.5 rounded-xl bg-[#2D1E12] hover:bg-[#3D2817] border border-[#5A3418] text-[#E0A526] text-xs font-bold cursor-pointer"
                               >
-                                ✓ Marcar como Lista (Liberar Habitación)
+                                Modificar
                               </button>
-                            ) : (
-                              <div className="w-full py-2 rounded-xl bg-[#193022] text-[#5FD08E] text-xs font-bold text-center border border-[#2F7D4F]/50">
-                                ✓ Limpieza completada
-                              </div>
-                            )}
+                            </div>
                           </div>
                         );
                       })}
@@ -4673,8 +4746,7 @@ export default function AdminDashboard({
                               key={a.id}
                               value={a.nombre || `${a.codigo} ${a.tipo}`}
                             >
-                              {a.nombre || a.codigo} — {a.tipo} (Bs{" "}
-                              {a.tarifa_base})
+                              {a.nombre || a.codigo} — {tipoHabitacionReal(a)}
                             </option>
                           ))
                         )}
@@ -5043,7 +5115,7 @@ export default function AdminDashboard({
                 >
                   {ambientes.map((a) => (
                     <option key={a.id} value={a.codigo}>
-                      {a.codigo} — {a.tipo}
+                      {a.nombre || a.codigo} — {tipoHabitacionReal(a)}
                     </option>
                   ))}
                   <option value="AC — Pasillos">
@@ -5134,6 +5206,213 @@ export default function AdminDashboard({
               >
                 Guardar
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL MODIFICAR TAREA DE LIMPIEZA */}
+      {tareaLimpiezaAEditar && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="w-full max-w-md bg-[#24170E] border border-[#5A3418] rounded-3xl p-6 text-[#F5EBDC] space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[#3D2817] pb-3">
+              <h3 className="font-['Young_Serif',serif] text-2xl text-[#E0A526]">
+                Modificar tarea de limpieza
+              </h3>
+              <button
+                onClick={() => setTareaLimpiezaAEditar(null)}
+                className="text-[#C9B096] hover:text-white cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block text-[#E0A526] mb-1 font-bold">
+                  Seleccionar tarea a modificar:
+                </label>
+                <select
+                  value={tareaLimpiezaAEditar.id}
+                  onChange={(e) => {
+                    const sel = tareasLimpieza.find(
+                      (x) => x.id === e.target.value,
+                    );
+                    if (sel) {
+                      setTareaLimpiezaAEditar(sel);
+                      setFormLimpAmbiente(sel.ambienteCodigo);
+                      setFormLimpDesc(sel.tarea);
+                      setFormLimpResponsable(sel.responsable);
+                      setFormLimpEstado(sel.estado);
+                    }
+                  }}
+                  className="w-full bg-[#1E140C] border border-[#5A3418] rounded-xl px-3 py-2 text-xs text-[#E0A526] font-bold outline-none"
+                >
+                  {tareasLimpieza.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.ambienteCodigo} — {x.tarea.slice(0, 35)} ({x.estado})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[#C9B096] mb-1 font-semibold">
+                  Ambiente / Habitación *
+                </label>
+                <select
+                  value={formLimpAmbiente}
+                  onChange={(e) => setFormLimpAmbiente(e.target.value)}
+                  className="w-full bg-[#1E140C] border border-[#3D2817] rounded-xl px-3 py-2 text-xs text-[#F5EBDC]"
+                >
+                  {ambientes.map((a) => (
+                    <option key={a.id} value={a.codigo}>
+                      {a.nombre || a.codigo} — {tipoHabitacionReal(a)}
+                    </option>
+                  ))}
+                  <option value="AC — Pasillos">
+                    AC — Áreas comunes / Pasillos
+                  </option>
+                  <option value="AC — Lobby">AC — Lobby Principal</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[#C9B096] mb-1 font-semibold">
+                  Descripción de la tarea *
+                </label>
+                <input
+                  type="text"
+                  value={formLimpDesc}
+                  onChange={(e) => setFormLimpDesc(e.target.value)}
+                  className="w-full bg-[#1E140C] border border-[#3D2817] rounded-xl px-3 py-2 text-xs text-white"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[#C9B096] mb-1 font-semibold">
+                    Responsable *
+                  </label>
+                  <select
+                    value={formLimpResponsable}
+                    onChange={(e) => setFormLimpResponsable(e.target.value)}
+                    className="w-full bg-[#1E140C] border border-[#3D2817] rounded-xl px-3 py-2 text-xs text-[#F5EBDC]"
+                  >
+                    {personal
+                      .filter((p) => p.rol === "limpieza" && p.activo)
+                      .map((p) => (
+                        <option key={p.id} value={p.nombre}>
+                          {p.nombre}
+                        </option>
+                      ))}
+                    <option value="Grimanez Cordero">Grimanez Cordero</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[#C9B096] mb-1 font-semibold">
+                    Estado *
+                  </label>
+                  <select
+                    value={formLimpEstado}
+                    onChange={(e) => setFormLimpEstado(e.target.value as any)}
+                    className="w-full bg-[#1E140C] border border-[#3D2817] rounded-xl px-3 py-2 text-xs text-[#F5EBDC]"
+                  >
+                    <option value="pendiente">Pendiente</option>
+                    <option value="realizada">Ya limpiada (Realizada)</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center justify-between pt-3 border-t border-[#3D2817]">
+              <button
+                onClick={async () => {
+                  if (confirm("¿Eliminar esta tarea de limpieza?")) {
+                    const idDel = tareaLimpiezaAEditar.id;
+                    setTareasLimpieza((prev) =>
+                      prev.filter((x) => x.id !== idDel),
+                    );
+                    setTareaLimpiezaAEditar(null);
+                    mostrarNotificacion("Tarea de limpieza eliminada.");
+                    try {
+                      await supabase
+                        .from("tareas_limpieza")
+                        .delete()
+                        .eq("id", idDel);
+                    } catch (e) {
+                      console.warn(e);
+                    }
+                  }
+                }}
+                className="px-3.5 py-2 rounded-xl bg-[#2D1E12] border border-[#5A3418] text-rose-400 hover:bg-rose-950/40 text-xs font-semibold cursor-pointer"
+              >
+                ✕ Eliminar
+              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setTareaLimpiezaAEditar(null)}
+                  className="px-4 py-2 rounded-xl bg-[#2D1E12] text-xs font-semibold text-[#C9B096] cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  onClick={async () => {
+                    const idEd = tareaLimpiezaAEditar.id;
+                    setTareasLimpieza((prev) =>
+                      prev.map((x) =>
+                        x.id === idEd
+                          ? {
+                              ...x,
+                              ambienteCodigo: formLimpAmbiente,
+                              tarea: formLimpDesc.trim() || x.tarea,
+                              responsable: formLimpResponsable,
+                              estado: formLimpEstado,
+                            }
+                          : x,
+                      ),
+                    );
+                    setAmbientes((prev) =>
+                      prev.map((a) =>
+                        a.codigo === formLimpAmbiente ||
+                        a.nombre === formLimpAmbiente
+                          ? {
+                              ...a,
+                              estado:
+                                formLimpEstado === "realizada"
+                                  ? "disponible"
+                                  : "limpieza",
+                            }
+                          : a,
+                      ),
+                    );
+                    setTareaLimpiezaAEditar(null);
+                    mostrarNotificacion("Tarea de limpieza actualizada.");
+                    try {
+                      await supabase
+                        .from("tareas_limpieza")
+                        .update({
+                          ambiente_codigo: formLimpAmbiente,
+                          tarea: formLimpDesc.trim(),
+                          responsable: formLimpResponsable,
+                          estado: formLimpEstado,
+                        })
+                        .eq("id", idEd);
+                      await supabase
+                        .from("ambientes")
+                        .update({
+                          estado:
+                            formLimpEstado === "realizada"
+                              ? "disponible"
+                              : "limpieza",
+                        })
+                        .or(
+                          `codigo.eq.${formLimpAmbiente},nombre.eq.${formLimpAmbiente}`,
+                        );
+                    } catch (e) {
+                      console.warn(e);
+                    }
+                  }}
+                  className="px-5 py-2 rounded-xl bg-[#E0A526] hover:bg-[#F28C38] text-[#1E140C] font-bold text-xs shadow cursor-pointer"
+                >
+                  Guardar cambios
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -5559,7 +5838,7 @@ export default function AdminDashboard({
                 >
                   {ambientes.map((a) => (
                     <option key={a.id} value={a.id}>
-                      {a.codigo} — {a.nombre} ({a.tipo} · Bs {a.tarifa_base})
+                      {a.nombre || a.codigo} — {tipoHabitacionReal(a)}
                     </option>
                   ))}
                 </select>
@@ -6247,7 +6526,7 @@ export default function AdminDashboard({
                 >
                   {ambientes.map((a) => (
                     <option key={a.id} value={a.codigo}>
-                      {a.codigo} - {a.nombre}
+                      {a.nombre || a.codigo} — {tipoHabitacionReal(a)}
                     </option>
                   ))}
                 </select>
@@ -6437,7 +6716,7 @@ export default function AdminDashboard({
                   >
                     {ambientes.map((a) => (
                       <option key={a.id} value={a.codigo}>
-                        {a.codigo} - {a.nombre}
+                        {a.nombre || a.codigo} — {tipoHabitacionReal(a)}
                       </option>
                     ))}
                   </select>
@@ -6719,7 +6998,7 @@ export default function AdminDashboard({
                   >
                     {ambientes.map((a) => (
                       <option key={a.id} value={a.nombre || a.codigo}>
-                        {a.codigo} - {a.nombre}
+                        {a.nombre || a.codigo} — {tipoHabitacionReal(a)}
                       </option>
                     ))}
                   </select>
@@ -7768,8 +8047,7 @@ export default function AdminDashboard({
                       ) : (
                         libresEst.map((a) => (
                           <option key={a.id} value={a.id}>
-                            {a.nombre || a.codigo} — {a.tipo} (Bs{" "}
-                            {a.tarifa_base})
+                            {a.nombre || a.codigo} — {tipoHabitacionReal(a)}
                           </option>
                         ))
                       )}
